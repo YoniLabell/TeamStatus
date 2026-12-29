@@ -6,8 +6,8 @@ import { api, fieldErrors } from "../api";
 import { Field, FormError, Loading, PageTitle, SubmitButton, useFocusFirstError, useToast } from "../components";
 import { clearSession, queryClient, safeNext, useMe } from "../session";
 
-/** כניסת מנהל מובילה ישר ללוח השנה. ההרשאה עצמה נבדקת בשרת, ולא לפי הדף שדרכו נכנסו. */
-export function LoginPage({ admin = false }: { admin?: boolean }) {
+/** כניסה אחת לעובדים ולמנהלי מערכת. דף הבית מוביל כל אחד למסכים שלו, וההרשאה נבדקת בשרת. */
+export function LoginPage() {
   const me = useMe();
   const [params] = useSearchParams();
   const [username, setUsername] = useState("");
@@ -18,11 +18,11 @@ export function LoginPage({ admin = false }: { admin?: boolean }) {
   });
 
   if (me.isPending) return <Loading />;
-  if (me.data) return <Navigate to={admin ? "/admin/calendar" : safeNext(params.get("next"))} replace />;
+  if (me.data) return <Navigate to={safeNext(params.get("next"))} replace />;
   return (
     <main className="narrow login">
       <img src="/favicon.svg" alt="" width="64" height="64" />
-      <PageTitle>{admin ? "כניסת מנהל מערכת" : "כניסה"}</PageTitle>
+      <PageTitle>כניסה</PageTitle>
       <form
         className="card form"
         onSubmit={(event) => {
@@ -63,21 +63,10 @@ export function LoginPage({ admin = false }: { admin?: boolean }) {
           כניסה
         </SubmitButton>
       </form>
-      {admin ? (
-        <Link to="/login" className="button secondary">
-          לכניסת עובדים
-        </Link>
-      ) : (
-        <>
-          <Link to="/register" className="button secondary">
-            הרשמה לעובדים חדשים
-          </Link>
-          <Link to="/login/admin" className="button text">
-            כניסת מנהל מערכת
-          </Link>
-          <p className="muted center">שכחת סיסמה? מנהל המערכת יכול להנפיק סיסמה זמנית.</p>
-        </>
-      )}
+      <Link to="/register" className="button secondary">
+        הרשמה לעובדים חדשים
+      </Link>
+      <p className="muted center">שכחת סיסמה? מנהל המערכת יכול להנפיק סיסמה זמנית.</p>
     </main>
   );
 }

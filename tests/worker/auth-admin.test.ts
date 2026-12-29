@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import { getPasswordHasher } from "../../src/worker/password-hasher";
-import { awayFromMinuteEnd, auditActions, Client, login, makeDepartment, makeUser, ORIGIN, PASSWORD, submit } from "./helpers";
+import { awayFromMinuteEnd, auditActions, Client, inDays, login, makeDepartment, makeUser, ORIGIN, PASSWORD, submit, today } from "./helpers";
 
 let admin: Client;
 let adminUser: { id: string; email: string };
@@ -187,6 +187,56 @@ describe("ניהול משתמשים ומחלקות", () => {
     expect((await new Client().signIn(user.email)).status).toBe(401);
     expect((await update(other.id, { ...body, username: "vatik.1" })).body.error.fields.username).toBeTruthy();
     expect((await update(other.id, { ...body, username: "x@y.zz" })).body.error.fields.username).toBeTruthy();
+  });
+
+  it("מחיקת משתמש: ניתוק מיידי, שם פנוי, והיסטוריה נשמרת", async () => {
+    const user = await makeUser("נמחקת", "employee", { memberOf: dep });
+    const client = await login(user);
+    const done = await submit(client, { startDate: today, endDate: today });
+    const pending = await submit(client, { startDate: inDays(20), endDate: inDays(20) });
+    await admin.call("POST", `/requests/${done.id}/decision`, { decision: "approved", version: 1 });
+    const todayTotal = async () =>
+      (await admin.call("GET", "/manager/dashboard")).body.todayCounts.reduce((n: number, c: any) => n + c.count, 0);
+    const before = await todayTotal();
+
+    const coworker = await login(await makeUser("עמיתה", "employee", { memberOf: dep }));
+    expect((await coworker.call("DELETE", `/admin/users/${user.id}`)).status).toBe(403);
+    expect((await admin.call("DELETE", `/admin/users/${adminUser.id}`)).body.error.code).toBe("SELF_DELETE");
+    expect((await admin.call("DELETE", `/admin/users/${user.id}`)).status).toBe(200);
+
+    expect((await client.call("GET", "/me")).status).toBe(401);
+    expect((await new Client().signIn(user.email)).status).toBe(401);
+    for (const table of ["session", "account", "department_member"]) {
+      expect(await env.DB.prepare(`select count(*) n from ${table} where user_id = ?`).bind(user.id).first("n"), table).toBe(0);
+    }
+    const found = await admin.call("GET", `/admin/users?q=${encodeURIComponent("נמחקת")}`);
+    expect(found.body.items).toEqual([]);
+
+    // בהיסטוריה: מה שהוכרע נשאר, מה שהמתין בוטל. בתמונת המצב היומית: כלום.
+    const history = (await admin.call("GET", `/manager/requests?userId=${user.id}`)).body.items;
+    expect(history.map((r: any) => [r.id, r.status])).toEqual(
+      expect.arrayContaining([[done.id, "approved"], [pending.id, "cancelled"]]),
+    );
+    expect(await auditActions(pending.id)).toEqual(["created", "cancelled"]);
+    expect(await auditActions(user.id)).toEqual(["deleted"]);
+    expect(await todayTotal()).toBe(before - 1);
+    const { entries } = (await admin.call("GET", "/admin/calendar")).body;
+    expect(entries.some((e: any) => e.requester.id === user.id)).toBe(false);
+
+    // אי אפשר להחזיר לחיים, ושם המשתמש פנוי
+    const body = { name: "נמחקת", role: "employee", departmentId: dep, active: true };
+    expect((await update(user.id, { ...body, username: "revive" })).status).toBe(404);
+    expect((await admin.call("POST", `/admin/users/${user.id}/reset-password`)).status).toBe(404);
+    expect((await admin.call("DELETE", `/admin/users/${user.id}`)).status).toBe(404);
+    expect((await env.DB.prepare("select count(*) n from user where email = ?").bind(user.email).first("n"))).toBe(0);
+  });
+
+  it("שני מנהלים שמוחקים זה את זה במקביל: אחד נשאר", async () => {
+    const [a, b] = await Promise.all([makeUser("א", "admin"), makeUser("ב", "admin")]);
+    const [ca, cb] = await Promise.all([login(a), login(b)]);
+    await Promise.all([ca.call("DELETE", `/admin/users/${b.id}`), cb.call("DELETE", `/admin/users/${a.id}`)]);
+    const n = await env.DB.prepare("select count(*) n from user where role = 'admin' and banned = 0 and id in (?, ?)").bind(a.id, b.id).first("n");
+    expect(n).toBe(1);
   });
 
   it("אי אפשר להינעל בחוץ", async () => {

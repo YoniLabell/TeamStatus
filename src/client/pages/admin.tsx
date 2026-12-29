@@ -153,10 +153,44 @@ function UserDialog({
       onClose();
     },
   });
-  const busy = save.isPending || reset.isPending || reject.isPending;
+  const [confirming, setConfirming] = useState(false);
+  const remove = useMutation({
+    mutationFn: () => api(`/admin/users/${user!.id}`, { method: "DELETE" }),
+    onSuccess: () => {
+      void refreshAll();
+      toast("המשתמש נמחק");
+      onClose();
+    },
+  });
+  const busy = save.isPending || reset.isPending || reject.isPending || remove.isPending;
+
+  if (confirming && user) {
+    const back = () => {
+      if (busy) return;
+      remove.reset();
+      setConfirming(false);
+    };
+    return (
+      <Dialog key="delete" title={`למחוק את ${user.name}?`} onClose={back}>
+        <p>
+          החשבון ינותק מיד ולא יהיה אפשר להיכנס איתו. בקשות ממתינות יבוטלו, ובקשות קודמות יישארו בהיסטוריה. אי אפשר לשחזר
+          משתמש שנמחק.
+        </p>
+        <FormError error={remove.error} />
+        <div className="button-pair">
+          <SubmitButton type="button" className="reject" pending={remove.isPending} onClick={() => remove.mutate()}>
+            מחיקת המשתמש
+          </SubmitButton>
+          <button type="button" className="button secondary" onClick={back} disabled={busy}>
+            חזרה
+          </button>
+        </div>
+      </Dialog>
+    );
+  }
 
   return (
-    <Dialog title={approving ? "אישור הרשמה" : user ? "עריכת משתמש" : "משתמש חדש"} onClose={() => !busy && onClose()}>
+    <Dialog key="edit" title={approving ? "אישור הרשמה" : user ? "עריכת משתמש" : "משתמש חדש"} onClose={() => !busy && onClose()}>
       <form
         ref={formRef}
         className="form"
@@ -261,9 +295,14 @@ function UserDialog({
           </button>
         )}
         {user && !self && !approving && (
-          <button type="button" className="button text" onClick={() => reset.mutate()} disabled={busy}>
-            הנפקת סיסמה זמנית חדשה
-          </button>
+          <>
+            <button type="button" className="button text" onClick={() => reset.mutate()} disabled={busy}>
+              הנפקת סיסמה זמנית חדשה
+            </button>
+            <button type="button" className="button danger-outline" onClick={() => setConfirming(true)} disabled={busy}>
+              מחיקת המשתמש
+            </button>
+          </>
         )}
       </form>
     </Dialog>

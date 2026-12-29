@@ -19,7 +19,8 @@ export const router = createBrowserRouter([
     errorElement: <UnexpectedError />,
     children: [
       { path: "/login", element: <LoginPage /> },
-      { path: "/login/admin", element: <LoginPage admin /> },
+      // הכתובת הישנה של כניסת מנהל
+      { path: "/login/admin", element: <Navigate to="/login" replace /> },
       { path: "/register", element: <RegisterPage /> },
       {
         element: <Shell />,

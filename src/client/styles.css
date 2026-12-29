@@ -160,7 +160,8 @@ main.narrow {
 .login {
   padding-top: max(10dvh, env(safe-area-inset-top));
 }
-.login > img {
+.login > img,
+.login > .button {
   justify-self: center;
 }
 .login .page-title {

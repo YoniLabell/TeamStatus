@@ -168,8 +168,9 @@ test("הרשמה עצמית: המתנה, אישור אדמין וכניסה", as
 
   const admin = await (await browser.newContext({ ...info.project.use, baseURL })).newPage();
   await admin.goto("/login");
-  await admin.getByRole("link", { name: "כניסת מנהל מערכת" }).click();
+  await expect(admin.getByText("כניסת מנהל")).toHaveCount(0);
   await signIn(admin, "admin");
+  await admin.getByRole("link", { name: /^מערכת/ }).click();
   await expect(admin.getByRole("heading", { name: "לוח שנה" })).toBeVisible();
   await admin.getByRole("link", { name: /^משתמשים/ }).click();
   await admin.getByRole("button", { name: `אישור הרשמה: ${name}` }).click();
@@ -179,10 +180,23 @@ test("הרשמה עצמית: המתנה, אישור אדמין וכניסה", as
 
   await page.getByRole("button", { name: "כניסה" }).click();
   await expect(page.getByRole("heading", { name: `שלום, ${name}` })).toBeVisible();
+
+  // מחיקה: אישור מפורש, וניתוק מיידי של המשתמש
+  await admin.getByRole("button", { name: `עריכה: ${name}` }).click();
+  await admin.getByRole("dialog").getByRole("button", { name: "מחיקת המשתמש" }).click();
+  await expect(admin.getByRole("dialog", { name: `למחוק את ${name}?` })).toBeVisible();
+  await expectNoSideScroll(admin);
+  expect((await new AxeBuilder({ page: admin }).analyze()).violations.map((v) => v.id)).toEqual([]);
+  await admin.getByRole("dialog").getByRole("button", { name: "מחיקת המשתמש" }).click();
+  await expect(admin.getByText("המשתמש נמחק")).toBeVisible();
+  await expect(admin.getByRole("button", { name: `עריכה: ${name}` })).toHaveCount(0);
+  await page.goto("/");
+  await signIn(page, key, "my-own-password-1");
+  await expect(page.getByRole("alert")).toBeVisible();
 });
 
 test("לוח שנה: סטטוס לכל יום, מעבר חודש, וחסימה למי שאינו אדמין", async ({ page }) => {
-  await page.goto("/login/admin");
+  await page.goto("/admin/calendar");
   await signIn(page, "admin");
   const today = page.locator('[aria-current="date"]');
   await expect(today).toHaveAttribute("aria-pressed", "true");
@@ -203,7 +217,7 @@ test("לוח שנה: סטטוס לכל יום, מעבר חודש, וחסימה �
   await expect(today).toHaveAttribute("aria-pressed", "true");
 
   await signOut(page);
-  await page.goto("/login/admin");
+  await page.goto("/admin/calendar");
   await signIn(page, "noa");
   await expect(page.getByRole("heading", { name: "אין הרשאה" })).toBeVisible();
 });
@@ -220,7 +234,7 @@ test("כל המסכים: RTL, ללא גלילה אופקית ב-320px, נגיש�
   };
   await page.setViewportSize({ width: 320, height: 568 });
   await check("/login", "כניסה");
-  await check("/login/admin", "כניסת מנהל מערכת");
+  await check("/login/admin", "כניסה");
   await check("/register", "הרשמה");
   await page.goto("/login");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");

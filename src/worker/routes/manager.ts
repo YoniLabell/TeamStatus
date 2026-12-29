@@ -6,7 +6,7 @@ import { todayInIsrael } from "../../shared/dates";
 import { emailToUsername } from "../../shared/username";
 import { department, departmentMember, request, user } from "../db/schema";
 import type { AppEnv } from "../env";
-import { isAwaitingApproval } from "../lib/access";
+import { isAwaitingApproval, requesterExists } from "../lib/access";
 import { notFound, parse } from "../lib/errors";
 import { requireRole } from "../lib/middleware";
 import { listQuery, listRequests, summarizeYear, summaryQuery } from "../lib/requests";
@@ -22,6 +22,7 @@ export const managerRoutes = new Hono<AppEnv>()
     const toDecide = and(anyDepartment, eq(request.status, "pending"), ne(request.userId, me.id))!;
     const isToday = and(
       anyDepartment,
+      requesterExists,
       lte(request.startDate, today),
       gte(request.endDate, today),
       sql`${request.status} in ('pending', 'approved')`,

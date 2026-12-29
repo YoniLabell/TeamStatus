@@ -89,6 +89,7 @@ describe("הרשמה עצמית", () => {
     const approve = { name: body.name, username: body.username, role: "employee", departmentId: dep, active: true };
     expect((await employee.call("PUT", `/admin/users/${id}`, approve)).status).toBe(403);
     expect((await employee.call("POST", `/admin/users/${id}/reject-registration`)).status).toBe(403);
+    expect((await admin.call("DELETE", `/admin/users/${id}`)).body.error.code).toBe("AWAITING_APPROVAL");
     expect((await employee.call("GET", "/me")).body.pendingRegistrations).toBe(0);
     const members = (await admin.call("GET", "/manager/members")).body.items;
     expect(members.some((m: { id: string }) => m.id === id)).toBe(false);

@@ -19,7 +19,7 @@ import {
 import { writeBatch, type Db } from "../db/client";
 import { department, departmentMember, request, user } from "../db/schema";
 import type { AppEnv } from "../env";
-import { AWAITING_APPROVAL, isAwaitingApproval } from "../lib/access";
+import { AWAITING_APPROVAL, DELETED, isActiveAdmin, isAwaitingApproval, isDeleted, requesterExists } from "../lib/access";
 import { AppError, invalid, notFound, parse } from "../lib/errors";
 import { requireRole } from "../lib/middleware";
 import { temporaryPassword } from "../lib/temporary-password";
@@ -56,6 +56,7 @@ const updateDepartmentBody = z.object({
   active: z.boolean(),
 });
 
+const conflictUser = () => new AppError(409, "CONFLICT", "המשתמש השתנה בינתיים. רעננו את הרשימה.");
 const lastAdmin = () => new AppError(409, "LAST_ADMIN", "חייב להישאר לפחות מנהל מערכת פעיל אחד");
 const nameTaken = () => invalid({ name: "כבר קיימת מחלקה בשם הזה" });
 const isUniqueViolation = (error: unknown) => {
@@ -93,7 +94,7 @@ async function loadUsers(db: Db, where: ReturnType<typeof and>, limit: number, o
     .from(user)
     .leftJoin(departmentMember, eq(departmentMember.userId, user.id))
     .leftJoin(department, eq(department.id, departmentMember.departmentId))
-    .where(where)
+    .where(and(sql`not ${isDeleted}`, where))
     // מי שממתין לאישור מופיע ראשון
     .orderBy(desc(isAwaitingApproval), asc(user.name), asc(user.id))
     .limit(limit)
@@ -213,7 +214,7 @@ export const adminRoutes = new Hono<AppEnv>()
       sql`
         insert into audit_log (id, actor_id, entity_type, entity_id, action, details, created_at)
         select ${auditId}, ${actor.id}, 'user', u.id, ${action}, ${details}, ${now} from user u
-        where u.id = ${userId} and (${staysAdmin} = 1 or exists (
+        where u.id = ${userId} and u.ban_reason is not ${DELETED} and (${staysAdmin} = 1 or exists (
           select 1 from user a where a.role = 'admin' and a.banned = 0 and a.id <> ${userId}))`,
       sql`
         update user set name = ${body.name}, email = ${usernameToEmail(body.username)}, role = ${body.role}, banned = ${body.active ? 0 : 1},
@@ -243,6 +244,43 @@ export const adminRoutes = new Hono<AppEnv>()
       throw error;
     }
     return c.json(await getUser(db, userId));
+  })
+
+  /**
+   * מחיקת משתמש: פרטי הכניסה, החיבורים והשיוך נמחקים, שם המשתמש מתפנה ובקשות ממתינות מתבטלות.
+   * השם ובקשות העבר נשארים בהיסטוריה. הרשמה שממתינה לאישור נמחקת דרך דחייה.
+   */
+  .delete("/users/:id", async (c) => {
+    const { db, user: actor } = c.var;
+    const userId = c.req.param("id");
+    if (userId === actor.id) throw new AppError(409, "SELF_DELETE", "אי אפשר למחוק את עצמך");
+    const before = await getUser(db, userId);
+    if (before.awaitingApproval) {
+      throw new AppError(409, "AWAITING_APPROVAL", "המשתמש עוד ממתין לאישור. אפשר לדחות את ההרשמה.");
+    }
+    const auditId = crypto.randomUUID();
+    const now = Date.now();
+    const applied = sql`exists (select 1 from audit_log where id = ${auditId})`;
+    const [audited] = await writeBatch(db, [
+      // מי שמוחק חייב להיות עדיין מנהל פעיל, ולכן שני מנהלים אינם יכולים למחוק זה את זה
+      sql`
+        insert into audit_log (id, actor_id, entity_type, entity_id, action, details, created_at)
+        select ${auditId}, ${actor.id}, 'user', u.id, 'deleted', null, ${now} from user u
+        where u.id = ${userId} and u.ban_reason is not ${DELETED} and ${isActiveAdmin(actor.id)}`,
+      sql`
+        insert into audit_log (id, actor_id, entity_type, entity_id, action, details, created_at)
+        select lower(hex(randomblob(16))), ${actor.id}, 'request', r.id, 'cancelled', null, ${now}
+        from request r where r.user_id = ${userId} and r.status = 'pending' and ${applied}`,
+      sql`update request set status = 'cancelled', version = version + 1, updated_at = ${now}
+        where user_id = ${userId} and status = 'pending' and ${applied}`,
+      sql`delete from session where user_id = ${userId} and ${applied}`,
+      sql`delete from account where user_id = ${userId} and ${applied}`,
+      sql`delete from department_member where user_id = ${userId} and ${applied}`,
+      sql`update user set email = ${usernameToEmail(`deleted-${userId}`)}, role = 'employee', banned = 1,
+        ban_reason = ${DELETED}, ban_expires = null, updated_at = ${now} where id = ${userId} and ${applied}`,
+    ]);
+    if (!audited) throw conflictUser();
+    return c.json({ ok: true });
   })
 
   /** דחיית הרשמה: הפרטים נמחקים, ונשאר רק רישום של הפעולה. חל אך ורק על מי שעוד לא אושר. */
@@ -297,6 +335,7 @@ export const adminRoutes = new Hono<AppEnv>()
             query.departmentId
               ? eq(request.departmentId, query.departmentId)
               : sql`${request.departmentId} in (select id from department)`,
+            requesterExists,
             inArray(request.status, ["pending", "approved"]),
             // בקשה נמשכת עד maxRangeDays, ולכן אפשר לתחום את הסריקה באינדקס
             gte(request.startDate, addDays(first, -LIMITS.maxRangeDays)),
