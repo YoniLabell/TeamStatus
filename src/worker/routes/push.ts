@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { PushConfig } from "../../shared/api-types";
+import { toRole } from "../../shared/constants";
 import { pushSubscription } from "../db/schema";
 import { writeBatch } from "../db/client";
 import type { AppEnv } from "../env";
@@ -19,15 +20,17 @@ const subscribeBody = z.object({
 /** ההרשמה שייכת ל-session: יציאה, השבתה, איפוס סיסמה ומחיקה מבטלים אותה מעצמם */
 export const pushRoutes = new Hono<AppEnv>()
   .get("/", async (c) => {
-    let publicKey = vapidKeys(c.env)?.publicKey ?? null;
-    if (publicKey) {
-      try {
-        await c.var.db.select({ one: sql`1` }).from(pushSubscription).limit(1);
-      } catch {
-        publicKey = null; // המיגרציה עוד לא הוחלה, ולכן ההתראות עוד לא זמינות
-      }
+    const publicKey = vapidKeys(c.env)?.publicKey ?? null;
+    const missing: PushConfig["missing"] = publicKey ? [] : ["key"];
+    try {
+      await c.var.db.select({ one: sql`1` }).from(pushSubscription).limit(1);
+    } catch {
+      missing.unshift("database"); // המיגרציה עוד לא הוחלה
     }
-    return c.json({ publicKey } satisfies PushConfig);
+    return c.json({
+      publicKey: missing.length ? null : publicKey,
+      missing: toRole(c.var.user.role) === "admin" ? missing : [],
+    } satisfies PushConfig);
   })
   .put("/", async (c) => {
     const { endpoint, keys } = parse(subscribeBody, await c.req.json());

@@ -1,9 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router";
+import type { PushConfig } from "../../shared/api-types";
 import { api } from "../api";
 import { FormError, SubmitButton, useToast } from "../components";
 import { detectDevice, isStandalone } from "../install";
-import { disablePush, enablePush, getPushState, pushSupported } from "../push";
+import { createPushKey, disablePush, enablePush, getPushState, pushSupported } from "../push";
 import { isAdmin, useCurrentUser } from "../session";
 
 export function NotificationsCard() {
@@ -21,6 +22,36 @@ function Unsupported() {
     <p>
       באייפון ובאייפד אפשר להפעיל התראות רק אחרי ש<Link to="/install">מוסיפים את האתר למסך הבית</Link> ופותחים אותו משם.
     </p>
+  );
+}
+
+/** מה נשאר להגדיר ב-Cloudflare. הרשימה מגיעה רק למנהל מערכת. */
+function Setup({ missing }: { missing: PushConfig["missing"] }) {
+  const toast = useToast();
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(await createPushKey());
+      toast("המפתח הועתק. הדביקו אותו ב־Cloudflare.");
+    } catch {
+      toast("ההעתקה נכשלה. נסו שוב מדפדפן במחשב.", "error");
+    }
+  };
+  return (
+    <>
+      <p>ההתראות עוד לא הוגדרו באתר.</p>
+      {missing.includes("database") && <p>חסר עדכון של מסד הנתונים ב־Cloudflare.</p>}
+      {missing.includes("key") && (
+        <>
+          <p>
+            חסר מפתח. העתיקו מפתח חדש ושמרו אותו ב־Cloudflare כסוד בשם <code dir="ltr">PUSH_VAPID_KEY</code>. המפתח סודי: אין לשלוח
+            אותו לאף אחד.
+          </p>
+          <button type="button" className="button secondary" onClick={() => void copy()}>
+            יצירת מפתח והעתקה
+          </button>
+        </>
+      )}
+    </>
   );
 }
 
@@ -49,8 +80,8 @@ function Controls() {
 
   if (state.isPending) return <p className="muted">טוען…</p>;
   if (state.isError) return <FormError error={state.error} />;
-  const { publicKey, enabled } = state.data;
-  if (!publicKey) return <p>ההתראות עוד לא הוגדרו באתר.</p>;
+  const { publicKey, enabled, missing } = state.data;
+  if (!publicKey) return <Setup missing={missing} />;
   if (Notification.permission === "denied")
     return <p>ההתראות חסומות בדפדפן. כדי להפעיל אותן, אשרו התראות לאתר הזה בהגדרות הדפדפן או המכשיר, וטענו את הדף מחדש.</p>;
   const busy = toggle.isPending || test.isPending;

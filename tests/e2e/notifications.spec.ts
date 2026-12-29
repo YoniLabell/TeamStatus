@@ -1,4 +1,5 @@
 import { AxeBuilder } from "@axe-core/playwright";
+import { createECDH } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { expectNoSideScroll, signIn } from "./helpers";
 
@@ -64,4 +65,22 @@ test("התראות: הפעלה, הצגה, לחיצה וכיבוי", async ({ pag
   await page.reload();
   await page.getByRole("button", { name: "כיבוי התראות" }).click();
   await expect(page.getByRole("button", { name: "הפעלת התראות" })).toBeVisible();
+});
+
+test("הגדרה ראשונה: מנהל מעתיק מפתח תקין", async ({ page, context, baseURL }) => {
+  await context.grantPermissions(["notifications", "clipboard-read", "clipboard-write"], { origin: baseURL });
+  await page.route("**/api/push", (route) => route.fulfill({ json: { publicKey: null, missing: ["database", "key"] } }));
+  await page.goto("/account");
+  await signIn(page, "admin");
+  await page.goto("/account");
+  await expect(page.getByText("חסר עדכון של מסד הנתונים")).toBeVisible();
+  await page.getByRole("button", { name: "יצירת מפתח והעתקה" }).click();
+  await expect(page.getByText("המפתח הועתק")).toBeVisible();
+  const [publicKey, privateKey] = (await page.evaluate(() => navigator.clipboard.readText())).split(".");
+  const ecdh = createECDH("prime256v1");
+  ecdh.setPrivateKey(privateKey!, "base64url");
+  expect(ecdh.getPublicKey("base64url")).toBe(publicKey);
+  expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => v.id)).toEqual([]);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expectNoSideScroll(page);
 });

@@ -164,7 +164,8 @@ describe("התראות", () => {
     ]);
     await env.DB.prepare("alter table push_subscription rename to push_subscription_off").run();
     try {
-      expect((await employee.call("GET", "/push")).body).toEqual({ publicKey: null });
+      expect((await employee.call("GET", "/push")).body).toEqual({ publicKey: null, missing: [] });
+      expect((await admin.call("GET", "/push")).body).toEqual({ publicKey: null, missing: ["database"] });
       const r = await submit(employee, { startDate: inDays(6), endDate: inDays(6) });
       expect((await admin.call("POST", `/requests/${r.id}/decision`, { decision: "approved", version: 1 })).status).toBe(200);
       expect((await employee.call("POST", "/auth/sign-out")).status).toBe(200);

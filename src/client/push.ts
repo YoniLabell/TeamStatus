@@ -46,15 +46,26 @@ async function register(publicKey: string) {
   await api("/push", { method: "PUT", body: { endpoint, keys } });
 }
 
-export interface PushState {
-  publicKey: string | null;
+/**
+ * מפתח חדש לאתר, להדבקה כסוד PUSH_VAPID_KEY ב-Cloudflare: <ציבורי>.<פרטי>.
+ * נוצר בדפדפן ומועתק בלבד: אינו נשלח לשרת, אינו נשמר ואינו מוצג.
+ */
+export async function createPushKey(): Promise<string> {
+  const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+  const publicKey = base64Url(await crypto.subtle.exportKey("raw", pair.publicKey));
+  const { d } = await crypto.subtle.exportKey("jwk", pair.privateKey);
+  if (!d) throw new Error("no private key");
+  return `${publicKey}.${d}`;
+}
+
+export interface PushState extends PushConfig {
   enabled: boolean;
 }
 
 export async function getPushState(me: Me): Promise<PushState> {
-  const { publicKey } = await api<PushConfig>("/push");
+  const config = await api<PushConfig>("/push");
   const enabled = Notification.permission === "granted" && owner.get() === me.id && Boolean(await existing());
-  return { publicKey, enabled };
+  return { ...config, enabled };
 }
 
 /** מחזיר false אם המשתמש לא אישר התראות בדפדפן */

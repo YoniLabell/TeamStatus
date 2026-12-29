@@ -140,4 +140,6 @@ export interface YearSummary {
 export interface PushConfig {
   /** null כשההתראות עוד לא הוגדרו בשרת */
   publicKey: string | null;
+  /** מה עוד חסר בהגדרה. מוצג למנהל מערכת בלבד. */
+  missing: ("database" | "key")[];
 }
