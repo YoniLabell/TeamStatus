@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "team-status",
+  "name": "teamstatus",
   "main": "src/worker/index.ts",
   // מתאריך 2026-08-04 תאימות Node.js (הנדרשת ל-Better Auth) פעילה כברירת מחדל
   "compatibility_date": "2026-12-15",

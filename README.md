@@ -86,7 +86,7 @@ npm run db:migrate:remote
 
 **4. הגדרת הסוד**
 
-צרו ערך חדש עם `openssl rand -base64 32` (לא הערך המקומי), והדביקו אותו כשהפקודה מבקשת. בפעם הראשונה Wrangler ישאל אם ליצור Worker חדש בשם `team-status`; אשרו.
+צרו ערך חדש עם `openssl rand -base64 32` (לא הערך המקומי), והדביקו אותו כשהפקודה מבקשת. בפעם הראשונה Wrangler ישאל אם ליצור Worker חדש בשם `teamstatus`; אשרו.
 
 ```bash
 npx wrangler secret put BETTER_AUTH_SECRET
@@ -118,7 +118,7 @@ npm run admin:create -- --email you@example.com --name "השם שלך" --remote
 
 עושים זאת אחרי הפריסה הראשונה, ואחרי שה־`database_id` האמיתי נמצא ב־`main`.
 
-1. בלוח הבקרה של Cloudflare: **Workers & Pages**, בחירת `team-status`, ואז **Settings** ו־**Builds**. מחברים את המאגר. שם ה־Worker חייב להיות זהה ל־`name` שב־`wrangler.jsonc`.
+1. בלוח הבקרה של Cloudflare: **Workers & Pages**, בחירת `teamstatus`, ואז **Settings** ו־**Builds**. מחברים את המאגר. שם ה־Worker חייב להיות זהה ל־`name` שב־`wrangler.jsonc`.
 2. מגדירים:
 
    | הגדרה | ערך |
