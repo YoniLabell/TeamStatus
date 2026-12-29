@@ -13,8 +13,8 @@
     {
       "binding": "DB",
       "database_name": "team-status",
-      // מזהה בלבד, לא סוד. החליפו במזהה שמוחזר מ-`npx wrangler d1 create team-status`
-      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID",
+      // מזהה מסד ה-production. מזהה בלבד, לא סוד
+      "database_id": "a68cca61-d432-49c1-9506-5eaf06623d58",
       "migrations_dir": "migrations"
     }
   ],

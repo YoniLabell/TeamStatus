@@ -76,7 +76,7 @@ npx wrangler login
 npx wrangler d1 create team-status
 ```
 
-אם הפקודה מציעה לעדכן את קובץ התצורה, סרבו. העתיקו את ה־`database_id` שהתקבל אל `wrangler.jsonc`, במקום `REPLACE_WITH_YOUR_D1_DATABASE_ID`. זהו מזהה, לא סוד, ואפשר לשמור אותו ב־Git.
+אם הפקודה מציעה לעדכן את קובץ התצורה, סרבו. העתיקו את ה־`database_id` שהתקבל אל `wrangler.jsonc`, במקום המזהה שכבר מופיע שם (הוא שייך למסד הקיים; מחליפים רק בהקמה בחשבון אחר). זהו מזהה, לא סוד, ואפשר לשמור אותו ב־Git.
 
 **3. החלת המיגרציות על production**
 
