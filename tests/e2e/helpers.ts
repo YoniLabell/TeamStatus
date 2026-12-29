@@ -5,7 +5,7 @@ export const PASSWORD = "local-demo-only";
 export const inDays = (n: number) => addDays(todayInIsrael(), n);
 
 export async function signIn(page: Page, user: string, password = PASSWORD) {
-  await page.getByLabel("מייל").fill(`${user}@example.test`);
+  await page.getByLabel("שם משתמש").fill(user);
   await page.getByLabel("סיסמה").fill(password);
   await page.getByRole("button", { name: "כניסה" }).click();
 }

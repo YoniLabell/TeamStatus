@@ -10,10 +10,10 @@ import { clearSession, queryClient, safeNext, useMe } from "../session";
 export function LoginPage({ admin = false }: { admin?: boolean }) {
   const me = useMe();
   const [params] = useSearchParams();
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const signIn = useMutation({
-    mutationFn: () => api("/auth/sign-in", { method: "POST", body: { email, password } }),
+    mutationFn: () => api("/auth/sign-in", { method: "POST", body: { username, password } }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["me"] }),
   });
 
@@ -30,17 +30,18 @@ export function LoginPage({ admin = false }: { admin?: boolean }) {
           signIn.mutate();
         }}
       >
-        <Field label="מייל">
+        <Field label="שם משתמש">
           {(props) => (
             <input
               {...props}
-              type="email"
               dir="ltr"
               autoComplete="username"
               autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
             />
           )}
         </Field>

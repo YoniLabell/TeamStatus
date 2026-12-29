@@ -1,9 +1,10 @@
 import { Link, Navigate, NavLink, Outlet, ScrollRestoration, useLocation } from "react-router";
 import { LoadError, Loading, PageTitle } from "./components";
-import { CalendarIcon, HomeIcon, InboxIcon, ListIcon, OfflineIcon, PersonIcon } from "./icons";
+import { CalendarIcon, HomeIcon, InboxIcon, ListIcon, MoonIcon, OfflineIcon, PersonIcon, SunIcon } from "./icons";
 import { useOnline } from "./install";
 import { ChangePasswordPage } from "./pages/login";
 import { isManager, useCurrentUser, useMe } from "./session";
+import { setTheme, useIsDark } from "./theme";
 
 export function Root() {
   const online = useOnline();
@@ -20,6 +21,20 @@ export function Root() {
       <Outlet />
       <ScrollRestoration />
     </>
+  );
+}
+
+function ThemeButton() {
+  const dark = useIsDark();
+  return (
+    <button
+      type="button"
+      className="icon-button"
+      aria-label={dark ? "מעבר למצב בהיר" : "מעבר למצב כהה"}
+      onClick={() => setTheme(dark ? "light" : "dark")}
+    >
+      {dark ? <SunIcon /> : <MoonIcon />}
+    </button>
   );
 }
 
@@ -68,6 +83,7 @@ export function Shell() {
           <img src="/favicon.svg" alt="" width="28" height="28" />
           נוכחות צוות
         </Link>
+        <ThemeButton />
       </header>
       <nav className="app-nav" aria-label="ניווט ראשי">
         {items.map(({ to, label, Icon, end, match, badge }: NavItem) => (

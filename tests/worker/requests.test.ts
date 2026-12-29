@@ -67,12 +67,10 @@ describe("מחזור החיים של בקשה", () => {
     expect(await auditActions(r.id)).toEqual(["created", "cancelled"]);
   });
 
-  it("דחייה מחייבת הערה", async () => {
+  it("אפשר לדחות בלי הערה", async () => {
     const r = await submit(employee, { startDate: inDays(22), endDate: inDays(22) });
-    const missing = await decide(manager, r, "rejected", "   ");
-    expect(missing).toMatchObject({ status: 400, body: { error: { fields: { note: expect.any(String) } } } });
-    expect(await auditActions(r.id)).toEqual(["created"]);
-    expect((await decide(manager, r, "rejected", "אין כיסוי")).body.status).toBe("rejected");
+    expect((await decide(manager, r, "rejected", "   ")).body).toMatchObject({ status: "rejected", decision: { note: null } });
+    expect(await auditActions(r.id)).toEqual(["created", "rejected"]);
   });
 
   it("אי אפשר לערוך אחרי החלטה", async () => {
@@ -126,10 +124,19 @@ describe("הפרדת מידע", () => {
     expect(await auditActions(r.id)).toEqual(["created"]);
   });
 
-  it("אדמין שאינו מנהל המחלקה אינו רואה בקשות", async () => {
+  it("מנהל מערכת הוא גם מנהל של כל המחלקות, בלי מינוי, אבל לא מאשר לעצמו", async () => {
     const r = await submit(employee, { startDate: inDays(33), endDate: inDays(33) });
-    expect((await admin.call("GET", `/requests/${r.id}`)).status).toBe(404);
-    expect((await admin.call("GET", "/manager/requests")).body.items).toEqual([]);
+    expect((await admin.call("GET", `/requests/${r.id}`)).body.canDecide).toBe(true);
+    const list = await admin.call("GET", `/manager/requests?userId=${employeeId}`);
+    expect(list.body.items.some((i: any) => i.id === r.id)).toBe(true);
+    expect((await admin.call("GET", "/manager/dashboard")).body.pendingTotal).toBeGreaterThan(0);
+    expect((await decide(admin, r, "approved")).body).toMatchObject({ status: "approved", decision: { byName: "אדמין" } });
+
+    const both = await login(await makeUser("גם וגם", "admin", { memberOf: depA }));
+    const own = await submit(both, { startDate: inDays(33), endDate: inDays(33) });
+    expect(own.canDecide).toBe(false);
+    expect((await decide(both, own, "approved")).body.error.code).toBe("SELF_DECISION");
+    expect((await decide(admin, own, "approved")).status).toBe(200);
   });
 
   it("עובד חסום ממסכי הניהול ב-API", async () => {

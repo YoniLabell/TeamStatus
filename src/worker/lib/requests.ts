@@ -1,6 +1,12 @@
 import { and, asc, desc, eq, gte, lte, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
-import type { HistoryAction, RequestDetail, RequestPage, RequestSummary } from "../../shared/api-types";
+import type {
+  HistoryAction,
+  RequestDetail,
+  RequestPage,
+  RequestSummary,
+  YearSummary,
+} from "../../shared/api-types";
 import { LIMITS, REQUEST_STATUSES, REQUEST_TYPES } from "../../shared/constants";
 import { isValidDate, todayInIsrael } from "../../shared/dates";
 import {
@@ -133,7 +139,27 @@ export async function listRequests(
   };
 }
 
-/** הבקשה נגישה רק למגיש ולמנהלי המחלקה שלה. לכל השאר היא "לא קיימת". */
+export const summaryQuery = z.object({ year: z.coerce.number().int().min(2000).max(2100) });
+
+/** סיכום של כל הבקשות שנוגעות בשנה. ימים מחוץ לשנה אינם נספרים. */
+export async function summarizeYear(db: Db, scope: SQL, year: number): Promise<YearSummary> {
+  const [first, last] = [`${year}-01-01`, `${year}-12-31`];
+  const rows = await db
+    .select({
+      type: request.type,
+      status: request.status,
+      count: sql<number>`count(*)`,
+      days: sql<number>`cast(sum(case when ${request.fromTime} is null and ${request.toTime} is null
+        then julianday(min(${request.endDate}, ${last})) - julianday(max(${request.startDate}, ${first})) + 1
+        else 0 end) as integer)`,
+    })
+    .from(request)
+    .where(and(scope, lte(request.startDate, last), gte(request.endDate, first)))
+    .groupBy(request.type, request.status);
+  return { year, rows };
+}
+
+/** הבקשה נגישה רק למגיש ולמי שמנהל את המחלקה שלה. לכל השאר היא "לא קיימת". */
 export async function getRequestDetail(db: Db, id: string, viewerId: string): Promise<RequestDetail> {
   const manages = isManagerOf(sql`${request.departmentId}`, viewerId);
   const [row] = await db
@@ -324,7 +350,6 @@ export async function decideRequest(
   managerId: string,
   { decision, note, version }: z.output<typeof decisionBody>,
 ): Promise<void> {
-  if (decision === "rejected" && !note) throw invalid({ note: "בדחייה יש לכתוב הערה" });
   const auditId = crypto.randomUUID();
   const now = Date.now();
   const [audited] = await writeBatch(db, [

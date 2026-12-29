@@ -7,10 +7,11 @@ export interface ApiErrorBody {
 export interface Me {
   id: string;
   name: string;
-  email: string;
+  username: string;
   role: Role;
   mustChangePassword: boolean;
   department: { id: string; name: string } | null;
+  /** מחלקות שמונה להן במפורש. מנהל מערכת מנהל את כולן גם בלי מינוי. */
   managedDepartments: { id: string; name: string }[];
   /** האם יש מישהו אחר שיכול להחליט בבקשות של המשתמש */
   hasApprover: boolean;
@@ -74,7 +75,7 @@ export interface ManagerDashboard {
 export interface Member {
   id: string;
   name: string;
-  email: string;
+  username: string;
   active: boolean;
   role: Role;
   department: { id: string; name: string };
@@ -84,7 +85,7 @@ export interface Member {
 export interface AdminUser {
   id: string;
   name: string;
-  email: string;
+  username: string;
   role: Role;
   active: boolean;
   /** נרשם בעצמו וממתין לאישור מנהל המערכת */
@@ -108,7 +109,7 @@ export interface AdminDepartment {
   managers: { id: string; name: string; active: boolean }[];
 }
 
-/** בלי סיבת הבקשה: מנהל מערכת רואה סטטוס בלבד */
+/** שורה בלוח השנה. בלי סיבת הבקשה, שמוצגת רק במסך הבקשה עצמה. */
 export interface CalendarEntry {
   id: string;
   requester: { id: string; name: string };
@@ -119,8 +120,6 @@ export interface CalendarEntry {
   fromTime: string | null;
   toTime: string | null;
   status: "pending" | "approved";
-  /** האם מנהל המערכת הוא גם מנהל המחלקה, ולכן רשאי לפתוח את הבקשה */
-  canOpen: boolean;
 }
 
 export interface AdminCalendar {
@@ -129,4 +128,17 @@ export interface AdminCalendar {
   entries: CalendarEntry[];
   /** המשתמשים הפעילים ששייכים למחלקה */
   members: { id: string; name: string }[];
+}
+
+export interface MemberProfile {
+  id: string;
+  name: string;
+  active: boolean;
+  department: { id: string; name: string } | null;
+}
+
+export interface YearSummary {
+  year: number;
+  /** ימים קלנדריים שחלו בתוך השנה. בקשות לשעות תורמות 0. */
+  rows: { type: RequestType; status: RequestStatus; count: number; days: number }[];
 }

@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { AdminCalendar } from "../../src/shared/api-types";
 import { addMonths } from "../../src/shared/dates";
+import { usernameToEmail } from "../../src/shared/username";
 import { auditActions, Client, inDays, login, makeDepartment, makeUser, PASSWORD, submit, today } from "./helpers";
 
 let admin: Client;
@@ -15,14 +16,14 @@ beforeAll(async () => {
 
 const form = (overrides: object = {}) => ({
   name: "נרשמת חדשה",
-  email: `${crypto.randomUUID()}@example.test`,
+  username: `u-${crypto.randomUUID().slice(0, 20)}`,
   password: PASSWORD,
   departmentId: dep,
   ...overrides,
 });
 const register = (body: object) => new Client().call("POST", "/auth/register", body);
-const idOf = async (email: string) =>
-  (await env.DB.prepare("select id from user where email = ?").bind(email).first<string>("id"))!;
+const idOf = async (username: string) =>
+  (await env.DB.prepare("select id from user where email = ?").bind(usernameToEmail(username)).first<string>("id"))!;
 
 describe("הרשמה עצמית", () => {
   it("נרשם חסום עד לאישור, ואחריו נכנס עם הסיסמה שבחר", async () => {
@@ -31,41 +32,41 @@ describe("הרשמה עצמית", () => {
     expect(result).toMatchObject({ status: 201, body: { ok: true } });
     expect(result.headers.getSetCookie()).toEqual([]);
 
-    expect((await new Client().signIn(body.email)).body.error.code).toBe("AWAITING_APPROVAL");
+    expect((await new Client().signIn(body.username)).body.error.code).toBe("AWAITING_APPROVAL");
     // בלי הסיסמה הנכונה אי אפשר לדעת שההרשמה קיימת
-    expect((await new Client().signIn(body.email, "wrong-password")).body.error.code).toBe("INVALID_EMAIL_OR_PASSWORD");
+    expect((await new Client().signIn(body.username, "wrong-password")).body.error.code).toBe("INVALID_EMAIL_OR_PASSWORD");
 
     expect((await admin.call("GET", "/me")).body.pendingRegistrations).toBeGreaterThanOrEqual(1);
     const [first] = (await admin.call("GET", "/admin/users")).body.items;
     expect(first).toMatchObject({ awaitingApproval: true, active: false, role: "employee" });
 
-    const id = await idOf(body.email);
-    const approve = { name: body.name, role: "employee", departmentId: dep, active: true };
+    const id = await idOf(body.username);
+    const approve = { name: body.name, username: body.username, role: "employee", departmentId: dep, active: true };
     expect((await admin.call("PUT", `/admin/users/${id}`, approve)).body).toMatchObject({
       awaitingApproval: false, active: true, mustChangePassword: false, department: { id: dep },
     });
-    const client = await login(body);
+    const client = await login({ email: body.username });
     expect((await client.call("GET", "/me")).body).toMatchObject({ role: "employee", pendingRegistrations: 0 });
     await submit(client);
     expect(await auditActions(id)).toEqual(["registration_approved"]);
 
     // השבתה מאוחרת אינה הופכת אותו שוב לממתין
     await admin.call("PUT", `/admin/users/${id}`, { ...approve, active: false });
-    expect((await new Client().signIn(body.email)).body.error.code).toBe("BANNED_USER");
+    expect((await new Client().signIn(body.username)).body.error.code).toBe("BANNED_USER");
     expect((await admin.call("POST", `/admin/users/${id}/reject-registration`)).status).toBe(409);
   });
 
   it("אי אפשר לבקש תפקיד או לעקוף את האישור דרך גוף הבקשה", async () => {
     const body = form({ role: "admin", banned: false, banReason: null, data: { role: "admin" } });
     expect((await register(body)).status).toBe(201);
-    const row = await env.DB.prepare("select role, banned, ban_reason from user where email = ?").bind(body.email).first();
+    const row = await env.DB.prepare("select role, banned, ban_reason from user where email = ?").bind(usernameToEmail(body.username)).first();
     expect(row).toEqual({ role: "employee", banned: 1, ban_reason: "awaiting_approval" });
   });
 
   it("דחייה מוחקת את הפרטים, משאירה audit ומאפשרת הרשמה חדשה", async () => {
     const body = form();
     await register(body);
-    const id = await idOf(body.email);
+    const id = await idOf(body.username);
     expect((await admin.call("POST", `/admin/users/${id}/reject-registration`)).status).toBe(200);
     for (const [table, column] of [["user", "id"], ["account", "user_id"], ["department_member", "user_id"]]) {
       expect(await env.DB.prepare(`select count(*) n from ${table} where ${column} = ?`).bind(id).first("n")).toBe(0);
@@ -83,9 +84,9 @@ describe("הרשמה עצמית", () => {
   it("רק מנהל מערכת מאשר, דוחה ורואה את ההמתנה", async () => {
     const body = form();
     await register(body);
-    const id = await idOf(body.email);
+    const id = await idOf(body.username);
     const manager = await login(await makeUser("מנהלת", "manager", { manages: [dep] }));
-    const approve = { name: body.name, role: "employee", departmentId: dep, active: true };
+    const approve = { name: body.name, username: body.username, role: "employee", departmentId: dep, active: true };
     expect((await manager.call("PUT", `/admin/users/${id}`, approve)).status).toBe(403);
     expect((await manager.call("POST", `/admin/users/${id}/reject-registration`)).status).toBe(403);
     expect((await manager.call("GET", "/me")).body.pendingRegistrations).toBe(0);
@@ -93,11 +94,11 @@ describe("הרשמה עצמית", () => {
     expect(members.some((m: { id: string }) => m.id === id)).toBe(false);
   });
 
-  it("קלט לא תקין, מייל תפוס והרשמות מקבילות", async () => {
+  it("קלט לא תקין, שם תפוס והרשמות מקבילות", async () => {
     const existing = await makeUser("קיים", "employee", { memberOf: dep });
     const field = async (o: object) => Object.keys((await register(form(o))).body.error.fields);
-    expect(await field({ email: existing.email.toUpperCase() })).toEqual(["email"]);
-    expect(await field({ email: "not-an-email" })).toEqual(["email"]);
+    expect(await field({ username: existing.email })).toEqual(["username"]);
+    expect(await field({ username: "רווח כאן" })).toEqual(["username"]);
     expect(await field({ password: "short" })).toEqual(["password"]);
     expect(await field({ departmentId: null })).toEqual(["departmentId"]);
     expect(await field({ departmentId: "nope" })).toEqual(["departmentId"]);
@@ -109,7 +110,7 @@ describe("הרשמה עצמית", () => {
   it("הגבלת קצב לפי IP", async () => {
     const client = new Client();
     const statuses: number[] = [];
-    for (let i = 0; i < 12; i++) statuses.push((await client.call("POST", "/auth/register", form({ email: "bad@example.test", departmentId: "x" }))).status);
+    for (let i = 0; i < 12; i++) statuses.push((await client.call("POST", "/auth/register", form({ departmentId: "x" }))).status);
     expect(statuses.at(-1)).toBe(429);
   });
 });
@@ -140,7 +141,7 @@ describe("לוח שנה למנהל מערכת", () => {
       for (const e of body.entries) if (e.requester.id === user.id) seen.set(e.id, e);
     }
     expect([...seen.keys()].sort()).toEqual([approved.id, pending.id].sort());
-    expect(seen.get(approved.id)).toMatchObject({ status: "approved", type: "vacation", canOpen: false });
+    expect(seen.get(approved.id)).toMatchObject({ status: "approved", type: "vacation" });
     expect(JSON.stringify([...seen.values()])).not.toContain("טיול משפחתי");
 
     const elsewhere = await calendar(`?month=${inDays(3).slice(0, 7)}&departmentId=${other}`);
@@ -163,5 +164,45 @@ describe("לוח שנה למנהל מערכת", () => {
     expect((await calendar("", new Client())).status).toBe(401);
     expect((await calendar("?month=2026-13")).status).toBe(400);
     expect((await calendar("")).body.month).toBe(today.slice(0, 7));
+  });
+});
+
+describe("היסטוריית בקשות", () => {
+  it("סיכום שנתי: ימים רק בתוך השנה, והפרדה בין משתמשים ומחלקות", async () => {
+    const user = await makeUser("היסטוריה", "employee", { memberOf: dep });
+    const [client, boss, stranger] = await Promise.all([
+      login(user),
+      makeUser("מנהלת", "manager", { manages: [dep] }).then(login),
+      makeUser("זר", "manager", { manages: [other] }).then(login),
+    ]);
+    // ישירות למסד, כי אי אפשר להגיש כל כך רחוק אחורה
+    const insert = (type: string, start: string, end: string, status: string, from: string | null = null) =>
+      env.DB.prepare(
+        `insert into request (id, user_id, department_id, type, start_date, end_date, from_time, reason, status, client_key,
+          decided_by, decided_at, created_at, updated_at) values (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'x', ?8, ?1, ?9, ?10, 1, 1)`,
+      ).bind(crypto.randomUUID(), user.id, dep, type, start, end, from, status,
+        ...(status === "approved" ? [adminId, 1] : [null, null])).run();
+    const adminId = (await admin.call("GET", "/me")).body.id as string;
+    await insert("vacation", "2020-12-30", "2021-01-02", "approved");
+    await insert("vacation", "2021-05-01", "2021-05-01", "approved");
+    await insert("late", "2021-06-01", "2021-06-01", "approved", "10:00");
+    await insert("sick", "2021-07-01", "2021-07-02", "cancelled");
+
+    const expected = [
+      { type: "late", status: "approved", count: 1, days: 0 },
+      { type: "sick", status: "cancelled", count: 1, days: 2 },
+      { type: "vacation", status: "approved", count: 2, days: 3 },
+    ];
+    expect((await client.call("GET", "/requests/summary?year=2021")).body).toEqual({ year: 2021, rows: expected });
+    for (const viewer of [boss, admin]) {
+      expect((await viewer.call("GET", `/manager/members/${user.id}/summary?year=2021`)).body.rows).toEqual(expected);
+      expect((await viewer.call("GET", `/manager/members/${user.id}`)).body).toEqual({
+        id: user.id, name: user.name, active: true, department: { id: dep, name: expect.any(String) },
+      });
+    }
+    expect((await stranger.call("GET", `/manager/members/${user.id}`)).status).toBe(404);
+    expect((await stranger.call("GET", `/manager/members/${user.id}/summary?year=2021`)).body.rows).toEqual([]);
+    expect((await client.call("GET", `/manager/members/${user.id}`)).status).toBe(403);
+    expect((await client.call("GET", "/requests/summary?year=abc")).status).toBe(400);
   });
 });

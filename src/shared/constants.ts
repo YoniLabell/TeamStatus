@@ -9,7 +9,7 @@ export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 
 export const ROLE_LABELS: Record<Role, string> = {
   employee: "עובד/ת",
-  manager: "מנהל/ת",
+  manager: "מנהל/ת מחלקה",
   admin: "מנהל/ת מערכת",
 };
 

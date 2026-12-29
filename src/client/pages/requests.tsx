@@ -7,6 +7,7 @@ import { api, toQuery } from "../api";
 import { Empty, Field, LoadError, Loading, PageTitle, RequestCard } from "../components";
 import { FilterIcon, ForwardIcon, PlusIcon } from "../icons";
 import { isManager, useCurrentUser } from "../session";
+import { YearSummaryCard } from "./history";
 
 export function HomePage() {
   const me = useCurrentUser();
@@ -22,12 +23,12 @@ export function HomePage() {
           <PlusIcon size={24} />
           בקשה חדשה
         </Link>
-      ) : (
+      ) : me.role === "admin" ? null : (
         <p className="notice">עדיין לא שויכת למחלקה, ולכן אי אפשר להגיש בקשות. מנהל המערכת יכול לשייך אותך.</p>
       )}
       {me.department && !me.hasApprover && (
         <p className="notice">
-          אין כרגע מנהל אחר שיכול לאשר את הבקשות שלך. אפשר להגיש, אבל הן ימתינו עד שמנהל המערכת ימנה מאשר.
+          אין כרגע מנהל אחר שיכול לאשר את הבקשות שלך. אפשר להגיש, אבל הן ימתינו עד שימונה מנהל נוסף.
         </p>
       )}
       {isManager(me) && (
@@ -65,11 +66,14 @@ export function FilteredRequests({
   endpoint,
   showRequester,
   userFilter,
+  userId,
   empty,
 }: {
   endpoint: string;
   showRequester?: boolean;
   userFilter?: (value: string, onChange: (value: string) => void) => ReactNode;
+  /** מציג רק את הבקשות של משתמש אחד, בלי אפשרות לשנות */
+  userId?: string;
   empty: ReactNode;
 }) {
   const [params, setParams] = useSearchParams();
@@ -89,9 +93,9 @@ export function FilteredRequests({
       { replace: true },
     );
   const list = useInfiniteQuery({
-    queryKey: ["requests", endpoint, filters],
+    queryKey: ["requests", endpoint, userId, filters],
     initialPageParam: null as string | null,
-    queryFn: ({ pageParam }) => api<RequestPage>(endpoint + toQuery({ ...filters, cursor: pageParam })),
+    queryFn: ({ pageParam }) => api<RequestPage>(endpoint + toQuery({ ...filters, ...(userId ? { userId } : {}), cursor: pageParam })),
     getNextPageParam: (page) => page.nextCursor,
   });
   const items = list.data?.pages.flatMap((page) => page.items) ?? [];
@@ -194,6 +198,8 @@ export function MyRequestsPage() {
       >
         הבקשות שלי
       </PageTitle>
+      <YearSummaryCard endpoint="/requests/summary" />
+      <h2>היסטוריית הבקשות</h2>
       <FilteredRequests endpoint="/requests" empty="עוד לא הגשת בקשות." />
     </>
   );

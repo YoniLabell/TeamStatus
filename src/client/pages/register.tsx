@@ -2,6 +2,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, Navigate } from "react-router";
 import { LIMITS } from "../../shared/constants";
+import { isValidUsername, USERNAME, USERNAME_HINT, usernameError } from "../../shared/username";
 import { api, fieldErrors } from "../api";
 import { Field, FormError, LoadError, Loading, PageTitle, SubmitButton, useFocusFirstError } from "../components";
 import { useMe } from "../session";
@@ -13,7 +14,7 @@ export function RegisterPage() {
     queryFn: () => api<{ items: { id: string; name: string }[] }>("/auth/departments"),
   });
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [departmentId, setDepartmentId] = useState("");
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
@@ -23,7 +24,7 @@ export function RegisterPage() {
     mutationFn: () =>
       api("/auth/register", {
         method: "POST",
-        body: { name, email, password, departmentId: departmentId || null },
+        body: { name, username, password, departmentId: departmentId || null },
       }),
     onError: (error) => setErrors(fieldErrors(error)),
   });
@@ -36,7 +37,7 @@ export function RegisterPage() {
       <main className="narrow login">
         <PageTitle>ההרשמה נשלחה</PageTitle>
         <div className="card form" role="status">
-          <p>מנהל המערכת צריך לאשר את ההרשמה. אחרי האישור אפשר להיכנס עם המייל והסיסמה שבחרת.</p>
+          <p>מנהל המערכת צריך לאשר את ההרשמה. אחרי האישור אפשר להיכנס עם שם המשתמש והסיסמה שבחרת.</p>
         </div>
         <Link to="/login" className="button">
           למסך הכניסה
@@ -57,7 +58,7 @@ export function RegisterPage() {
           register.reset();
           const found: Record<string, string> = {};
           if (name.trim().length < 2) found.name = "יש להזין שם מלא";
-          if (!/^\S+@\S+\.\S+$/.test(email.trim())) found.email = "יש להזין מייל תקין";
+          if (!isValidUsername(username)) found.username = usernameError;
           if (options.length && !departmentId) found.departmentId = "יש לבחור מחלקה";
           if (password.length < LIMITS.passwordMin)
             found.password = `הסיסמה צריכה לכלול לפחות ${LIMITS.passwordMin} תווים`;
@@ -77,16 +78,18 @@ export function RegisterPage() {
             />
           )}
         </Field>
-        <Field label="מייל" error={errors.email}>
+        <Field label="שם משתמש" error={errors.username} hint={USERNAME_HINT}>
           {(props) => (
             <input
               {...props}
-              type="email"
               dir="ltr"
               autoComplete="username"
               autoCapitalize="none"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              autoCorrect="off"
+              spellCheck={false}
+              maxLength={USERNAME.max}
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
             />
           )}
         </Field>

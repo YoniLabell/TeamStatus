@@ -82,15 +82,15 @@ describe("כניסה ו-session", () => {
 describe("סיסמאות", () => {
   it("משתמש חדש: סיסמה ראשונית אקראית, וחובת החלפה לפני כל פעולה", async () => {
     const created = await admin.call("POST", "/admin/users", {
-      name: "חדשה", email: "New.User@Example.test", role: "employee", departmentId: dep,
+      name: "חדשה", username: "New.User", role: "employee", departmentId: dep,
     });
     expect(created.status).toBe(201);
-    expect(created.body.user).toMatchObject({ email: "new.user@example.test", active: true, mustChangePassword: true });
+    expect(created.body.user).toMatchObject({ username: "new.user", active: true, mustChangePassword: true });
     const temp = created.body.temporaryPassword as string;
     expect(temp).toMatch(/^(\w{4}-){3}\w{4}$/);
 
     const client = new Client();
-    expect((await client.signIn("new.user@example.test", temp)).status).toBe(200);
+    expect((await client.signIn("New.User", temp)).status).toBe(200);
     expect((await client.call("GET", "/me")).body.mustChangePassword).toBe(true);
     expect((await client.call("GET", "/requests")).body.error.code).toBe("PASSWORD_CHANGE_REQUIRED");
 
@@ -104,7 +104,7 @@ describe("סיסמאות", () => {
     expect((await change(temp, "A-long-new-password")).status).toBe(200);
     expect((await client.call("GET", "/me")).body.mustChangePassword).toBe(false);
     expect((await client.call("GET", "/requests")).status).toBe(200);
-    expect((await new Client().signIn("new.user@example.test", temp)).status).toBe(401);
+    expect((await new Client().signIn("New.User", temp)).status).toBe(401);
     expect(await auditActions(created.body.user.id)).toEqual(["created", "password_changed"]);
   });
 
@@ -132,7 +132,10 @@ describe("סיסמאות", () => {
 });
 
 describe("ניהול משתמשים ומחלקות", () => {
-  const update = (id: string, body: object) => admin.call("PUT", `/admin/users/${id}`, body);
+  const update = async (id: string, body: object) => {
+    const username = await env.DB.prepare("select email from user where id = ?").bind(id).first<string>("email");
+    return admin.call("PUT", `/admin/users/${id}`, { username, ...body });
+  };
 
   it("השבתה חוסמת מיד session קיים וכניסה חדשה", async () => {
     const user = await makeUser("מושבת", "employee", { memberOf: dep });
@@ -171,6 +174,20 @@ describe("ניהול משתמשים ומחלקות", () => {
     expect(await auditActions(r.id)).toEqual(["created", "transferred"]);
   });
 
+  it("חשבון ותיק עם מייל נכנס כרגיל, ואדמין יכול לתת לו שם משתמש", async () => {
+    const user = await makeUser("ותיק", "employee", { memberOf: dep });
+    const other = await makeUser("אחר", "employee", { memberOf: dep });
+    const client = await login(user);
+    expect((await client.call("GET", "/me")).body.username).toBe(user.email);
+    const body = { name: user.name, role: "employee", departmentId: dep, active: true };
+    expect((await update(user.id, { ...body, username: "Vatik.1" })).body.username).toBe("vatik.1");
+    expect((await client.call("GET", "/me")).body.username).toBe("vatik.1");
+    expect((await new Client().signIn("VATIK.1")).status).toBe(200);
+    expect((await new Client().signIn(user.email)).status).toBe(401);
+    expect((await update(other.id, { ...body, username: "vatik.1" })).body.error.fields.username).toBeTruthy();
+    expect((await update(other.id, { ...body, username: "x@y.zz" })).body.error.fields.username).toBeTruthy();
+  });
+
   it("אי אפשר להינעל בחוץ", async () => {
     const self = { name: "אדמין", role: "employee", departmentId: dep, active: true };
     expect((await update(adminUser.id, self)).body.error.code).toBe("SELF_LOCKOUT");
@@ -179,7 +196,7 @@ describe("ניהול משתמשים ומחלקות", () => {
     const other = await login(second);
     await Promise.all([
       update(second.id, { ...self, name: "ב" }),
-      other.call("PUT", `/admin/users/${adminUser.id}`, self),
+      other.call("PUT", `/admin/users/${adminUser.id}`, { ...self, username: adminUser.email }),
     ]);
     const n = await env.DB.prepare("select count(*) n from user where role='admin' and banned=0").first<number>("n");
     expect(n).toBeGreaterThanOrEqual(1);
@@ -203,11 +220,14 @@ describe("ניהול משתמשים ומחלקות", () => {
     });
   });
 
-  it("מייל כפול, עובד ללא מחלקה ומחלקה שאינה קיימת נדחים", async () => {
+  it("שם משתמש כפול או לא תקין, עובד ללא מחלקה ומחלקה שאינה קיימת נדחים", async () => {
     const user = await makeUser("קיים", "employee", { memberOf: dep });
     const create = (o: object) =>
-      admin.call("POST", "/admin/users", { name: "בדיקה", email: "a@example.test", role: "employee", departmentId: dep, ...o });
-    expect((await create({ email: user.email.toUpperCase() })).body.error.fields.email).toBeTruthy();
+      admin.call("POST", "/admin/users", { name: "בדיקה", username: "a.b", role: "employee", departmentId: dep, ...o });
+    await create({ username: "taken-name" });
+    for (const username of ["Taken-Name", "ab", "a b c", "דנה", "a..b", "x@user.invalid", user.email]) {
+      expect((await create({ username })).body.error.fields.username, username).toBeTruthy();
+    }
     expect((await create({ departmentId: null })).body.error.fields.departmentId).toBeTruthy();
     expect((await create({ departmentId: "nope" })).body.error.fields.departmentId).toBeTruthy();
     expect((await create({ role: "root" })).status).toBe(400);
@@ -216,7 +236,7 @@ describe("ניהול משתמשים ומחלקות", () => {
   it("תשובות הניהול אינן כוללות שדות הזדהות", async () => {
     const list = await admin.call("GET", "/admin/users");
     expect(Object.keys(list.body.items[0]).sort()).toEqual(
-      ["active", "awaitingApproval", "department", "email", "id", "managedDepartments", "mustChangePassword", "name", "role"],
+      ["active", "awaitingApproval", "department", "id", "managedDepartments", "mustChangePassword", "name", "role", "username"],
     );
   });
 });

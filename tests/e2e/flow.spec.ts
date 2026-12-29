@@ -5,7 +5,7 @@ import { expectNoSideScroll, inDays, signIn, signOut } from "./helpers";
 // כל פרויקט (דפדפן) משתמש בתאריכים משלו, כי המסד משותף
 const base = (project: string) => (project === "iphone" ? 60 : 40);
 
-test("הזרימה המרכזית: הגשה, עריכה, דחייה עם הערה, וצפייה בהחלטה", async ({ page }, info) => {
+test("הזרימה המרכזית: הגשה, עריכה, דחייה, וצפייה בהחלטה", async ({ page }, info) => {
   const start = inDays(base(info.project.name));
   const end = inDays(base(info.project.name) + 1);
   await page.goto("/");
@@ -40,8 +40,6 @@ test("הזרימה המרכזית: הגשה, עריכה, דחייה עם הער�
   await expect(page).toHaveURL(/\/login\?next=/);
   await signIn(page, "dana");
   await expect(page).toHaveURL(url);
-  await page.getByRole("button", { name: "דחייה" }).click();
-  await expect(page.getByText("בדחייה יש לכתוב הערה")).toBeVisible();
   await page.getByLabel("הערה למגיש").fill("אין כיסוי בתאריכים האלה");
   await page.getByRole("button", { name: "דחייה" }).click();
   await expect(page.getByRole("heading", { name: "הבקשה נדחתה" })).toBeVisible();
@@ -79,7 +77,6 @@ test("שני מנהלים: השני מקבל הודעה ורואה את ההחל
   }
   await first.getByRole("button", { name: "אישור" }).click();
   await expect(first.getByRole("heading", { name: "הבקשה אושרה" })).toBeVisible();
-  await second.getByLabel("הערה למגיש").fill("לא");
   await second.getByRole("button", { name: "דחייה" }).click();
   await expect(second.getByText("הבקשה השתנתה בינתיים")).toBeVisible();
   await expect(second.getByRole("heading", { name: "הבקשה אושרה" })).toBeVisible();
@@ -120,14 +117,13 @@ test("ניתוק רשת: הבקשה אינה מוצגת כשמורה, וניסי
 });
 
 test("אדמין: יצירת משתמש, סיסמה זמנית, החלפה חובה והשבתה", async ({ page, browser, baseURL }, info) => {
-  const email = `new-${info.project.name}@example.test`;
   const name = `עובד חדש ${info.project.name}`;
   await page.goto("/admin/users");
   await signIn(page, "admin");
   await page.getByRole("button", { name: "משתמש חדש" }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByLabel("שם").fill(name);
-  await dialog.getByLabel("מייל").fill(email);
+  await dialog.getByLabel("שם", { exact: true }).fill(name);
+  await dialog.getByLabel("שם משתמש").fill(`new-${info.project.name}`);
   await dialog.getByLabel("מחלקה").selectOption({ label: "שטח" });
   await dialog.getByRole("button", { name: "יצירת משתמש" }).click();
   const temporary = (await dialog.locator("code").textContent())!;
@@ -160,7 +156,7 @@ test("הרשמה עצמית: המתנה, אישור אדמין וכניסה", as
   await page.getByRole("button", { name: "שליחת ההרשמה" }).click();
   await expect(page.getByLabel("שם מלא")).toBeFocused();
   await page.getByLabel("שם מלא").fill(name);
-  await page.getByLabel("מייל").fill(`${key}@example.test`);
+  await page.getByLabel("שם משתמש").fill(key);
   await page.getByLabel("מחלקה").selectOption({ label: "שטח" });
   await page.getByLabel("סיסמה", { exact: true }).fill("my-own-password-1");
   await page.getByLabel("הסיסמה שוב").fill("my-own-password-1");
@@ -238,6 +234,10 @@ test("כל המסכים: RTL, ללא גלילה אופקית ב-320px, נגיש�
   await check("/manage", "ניהול בקשות");
   await check("/manage/requests?status=approved", "בקשות הצוות");
   await check("/manage/members", "אנשי הצוות");
+  await page.getByRole("link", { name: /נועה ישראלי/ }).click();
+  await expect(page.getByRole("heading", { name: "היסטוריית בקשות: נועה ישראלי" })).toBeVisible();
+  await expect(page.locator(".request-card").first()).toBeVisible();
+  await check(new URL(page.url()).pathname, /^היסטוריית בקשות/);
   await check("/account", "החשבון שלי");
   await check("/account/password", "החלפת סיסמה");
   await check("/install", "הוספה למסך הבית");
@@ -254,6 +254,20 @@ test("כל המסכים: RTL, ללא גלילה אופקית ב-320px, נגיש�
   await check("/admin/calendar", "לוח שנה");
   await check("/admin/users", "משתמשים");
   await check("/admin/departments", "מחלקות");
+  // מנהל מערכת הוא גם מנהל, בלי מינוי
+  await check("/manage", "ניהול בקשות");
+  await expect(page.locator(".request-card", { hasText: "דנה כהן" }).first()).toBeVisible();
+
+  await page.getByRole("button", { name: "מעבר למצב כהה" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  for (const [path, heading] of [
+    ["/account", "החשבון שלי"], ["/requests", "הבקשות שלי"], ["/manage", "ניהול בקשות"], ["/manage/members", "אנשי הצוות"],
+    ["/admin/calendar", "לוח שנה"], ["/admin/users", "משתמשים"], ["/install", "הוספה למסך הבית"],
+  ] as const) await check(path, heading);
+  await page.goto("/account");
+  await page.getByRole("radio", { name: "בהיר" }).check();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.goto("/admin/departments");
   await page.getByRole("button", { name: "עריכה: תמיכה" }).click();
   await expect(page.getByRole("dialog").getByLabel("דנה כהן")).toBeChecked();
   await expectNoSideScroll(page);

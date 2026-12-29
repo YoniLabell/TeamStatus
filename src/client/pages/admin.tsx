@@ -1,8 +1,9 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useState } from "react";
-import { NavLink } from "react-router";
+import { Link, NavLink } from "react-router";
 import type { AdminDepartment, AdminUser, AdminUserPage } from "../../shared/api-types";
 import { LIMITS, ROLE_LABELS, ROLES, type Role } from "../../shared/constants";
+import { isValidUsername, normalizeUsername, USERNAME_HINT, usernameError } from "../../shared/username";
 import { api, errorMessage, fieldErrors, toQuery } from "../api";
 import {
   Dialog,
@@ -45,7 +46,7 @@ const refreshAll = () => queryClient.invalidateQueries();
 
 interface Credentials {
   name: string;
-  email: string;
+  username: string;
   password: string;
 }
 
@@ -58,9 +59,9 @@ function CredentialsDialog({ credentials, onClose }: { credentials: Credentials;
       </p>
       <dl className="details">
         <div>
-          <dt>מייל</dt>
+          <dt>שם משתמש</dt>
           <dd>
-            <bdi>{credentials.email}</bdi>
+            <bdi>{credentials.username}</bdi>
           </dd>
         </div>
         <div>
@@ -107,7 +108,7 @@ function UserDialog({
   const self = user?.id === me.id;
   const approving = user?.awaitingApproval ?? false;
   const [name, setName] = useState(user?.name ?? "");
-  const [email, setEmail] = useState(user?.email ?? "");
+  const [username, setUsername] = useState(user?.username ?? "");
   const [role, setRole] = useState<Role>(user?.role ?? "employee");
   const [departmentId, setDepartmentId] = useState(user?.department?.id ?? "");
   const [active, setActive] = useState(approving || (user?.active ?? true));
@@ -116,14 +117,14 @@ function UserDialog({
 
   const save = useMutation({
     mutationFn: async () => {
-      const body = { name, role, departmentId: departmentId || null };
+      const body = { name, username, role, departmentId: departmentId || null };
       if (user) {
         await api(`/admin/users/${user.id}`, { method: "PUT", body: { ...body, active } });
         return null;
       }
       return api<{ user: AdminUser; temporaryPassword: string }>("/admin/users", {
         method: "POST",
-        body: { ...body, email },
+        body,
       });
     },
     onSuccess: (created) => {
@@ -141,7 +142,7 @@ function UserDialog({
       api<{ temporaryPassword: string }>(`/admin/users/${user!.id}/reset-password`, { method: "POST" }),
     onSuccess: ({ temporaryPassword }) => {
       void refreshAll();
-      onCredentials({ name: user!.name, email: user!.email, password: temporaryPassword });
+      onCredentials({ name: user!.name, username: user!.username, password: temporaryPassword });
     },
   });
   const reject = useMutation({
@@ -165,7 +166,8 @@ function UserDialog({
           if (busy) return;
           const found: Record<string, string> = {};
           if (name.trim().length < 2) found.name = "יש להזין שם";
-          if (!user && !/^\S+@\S+\.\S+$/.test(email.trim())) found.email = "יש להזין מייל תקין";
+          if (normalizeUsername(username) !== user?.username && !isValidUsername(username))
+            found.username = usernameError;
           if (role === "employee" && !departmentId) found.departmentId = "יש לשייך עובד למחלקה";
           setErrors(found);
           if (!Object.keys(found).length) save.mutate();
@@ -176,24 +178,31 @@ function UserDialog({
             <input {...props} value={name} maxLength={LIMITS.nameMax} onChange={(e) => setName(e.target.value)} />
           )}
         </Field>
-        <Field label="מייל" error={errors.email} hint={user ? "אי אפשר לשנות מייל של משתמש קיים" : undefined}>
+        <Field label="שם משתמש" error={errors.username} hint={USERNAME_HINT}>
           {(props) => (
             <input
               {...props}
-              type="email"
               dir="ltr"
               autoCapitalize="none"
               autoComplete="off"
-              readOnly={Boolean(user)}
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
+              autoCorrect="off"
+              spellCheck={false}
+              maxLength={254}
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
             />
           )}
         </Field>
         <Field
           label="תפקיד"
           error={errors.role}
-          hint={role === "manager" ? "את המחלקות שבניהולו קובעים במסך המחלקות" : undefined}
+          hint={
+            role === "manager"
+              ? "את המחלקות שבניהולו קובעים במסך המחלקות"
+              : role === "admin"
+                ? "מנהל/ת מערכת הוא גם מנהל/ת: מאשר בקשות בכל המחלקות ומנהל משתמשים"
+                : undefined
+          }
         >
           {(props) => (
             <select {...props} value={role} disabled={self} onChange={(e) => setRole(e.target.value as Role)}>
@@ -293,7 +302,7 @@ export function UsersPage() {
       </PageTitle>
       <AdminTabs />
       {noDepartments && <p className="notice">כדי שעובדים יוכלו להירשם למחלקה, יש ליצור אותה קודם במסך המחלקות.</p>}
-      <Field label="חיפוש לפי שם או מייל">
+      <Field label="חיפוש לפי שם או שם משתמש">
         {(props) => (
           <input
             {...props}
@@ -318,7 +327,7 @@ export function UsersPage() {
               <div>
                 <strong>{u.name}</strong>
                 <span className="muted">
-                  <bdi>{u.email}</bdi>
+                  <bdi>{u.username}</bdi>
                 </span>
                 <span className="tags">
                   <span className="tag">{ROLE_LABELS[u.role]}</span>
@@ -327,6 +336,11 @@ export function UsersPage() {
                   {u.active && u.mustChangePassword && <span className="tag">טרם נבחרה סיסמה</span>}
                 </span>
                 <span className="muted">מחלקה: {u.department?.name ?? "ללא"}</span>
+                {!u.awaitingApproval && (
+                  <Link to={`/manage/members/${u.id}`} aria-label={`היסטוריית בקשות: ${u.name}`}>
+                    היסטוריית בקשות
+                  </Link>
+                )}
                 {u.managedDepartments.length > 0 && (
                   <span className="muted">בניהול: {u.managedDepartments.map((d) => d.name).join(", ")}</span>
                 )}
@@ -390,14 +404,14 @@ function DepartmentDialog({ department, onClose }: { department: AdminDepartment
   const [errors, setErrors] = useState<Record<string, string>>({});
   const candidates = useQuery({
     queryKey: ["admin", "manager-candidates"],
-    queryFn: () => api<{ items: { id: string; name: string; email: string }[] }>("/admin/manager-candidates"),
+    queryFn: () => api<{ items: { id: string; name: string; username: string }[] }>("/admin/manager-candidates"),
     enabled: Boolean(department),
   });
   // מנהל מושבת שכבר משויך נשאר ברשימה, כדי שאפשר יהיה להסיר אותו
   const inactive = department?.managers.filter((m) => !m.active) ?? [];
   const options = [
     ...(candidates.data?.items ?? []),
-    ...inactive.map((m) => ({ id: m.id, name: `${m.name} (מושבת/ת)`, email: "" })),
+    ...inactive.map((m) => ({ id: m.id, name: `${m.name} (מושבת/ת)`, username: "" })),
   ];
   const save = useMutation({
     mutationFn: () =>
@@ -437,7 +451,7 @@ function DepartmentDialog({ department, onClose }: { department: AdminDepartment
             <fieldset className="checklist">
               <legend>מנהלי המחלקה</legend>
               <p className="hint">
-                מנהל לא יכול לאשר בקשה של עצמו. אם המנהל שייך למחלקה הזו, כדאי למנות גם מנהל שני.
+                לא חובה: מנהל המערכת מאשר בקשות בכל המחלקות. מנהל לא יכול לאשר בקשה של עצמו.
               </p>
               {candidates.isPending ? (
                 <Loading />
@@ -458,16 +472,16 @@ function DepartmentDialog({ department, onClose }: { department: AdminDepartment
                     />
                     <span>
                       {c.name}
-                      {c.email && (
+                      {c.username && (
                         <span className="hint">
-                          <bdi>{c.email}</bdi>
+                          <bdi>{c.username}</bdi>
                         </span>
                       )}
                     </span>
                   </label>
                 ))
               ) : (
-                <p>אין עדיין משתמשים בתפקיד מנהל.</p>
+                <p>אין עדיין משתמשים בתפקיד מנהל/ת מחלקה.</p>
               )}
               {errors.managerIds && <p className="field-error">{errors.managerIds}</p>}
             </fieldset>
@@ -527,7 +541,7 @@ export function DepartmentsPage() {
                 {d.managers.some((m) => m.active) ? (
                   <span className="muted">מנהלים: {d.managers.map((m) => m.name).join(", ")}</span>
                 ) : (
-                  <span className="field-error">אין מנהל פעיל, ולכן אין מי שיאשר בקשות</span>
+                  <span className="muted">אין מנהל מחלקה. את הבקשות מאשר מנהל המערכת.</span>
                 )}
               </div>
               <button

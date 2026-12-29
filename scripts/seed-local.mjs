@@ -5,7 +5,7 @@
 import { hashPassword } from "better-auth/crypto";
 import { randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
-import { executeSql, fail, query, quote } from "./lib.mjs";
+import { executeSql, fail, query, quote, usernameToEmail } from "./lib.mjs";
 
 const { values } = parseArgs({ options: { "persist-to": { type: "string" } } });
 const target = ["--local", ...(values["persist-to"] ? ["--persist-to", values["persist-to"]] : [])];
@@ -37,7 +37,7 @@ for (const [key, u] of Object.entries(users)) {
   u.id = randomUUID();
   sql.push(
     `INSERT INTO user (id, name, email, email_verified, created_at, updated_at, role, banned, must_change_password)
-      VALUES (${quote(u.id)}, ${quote(u.name)}, '${key}@example.test', 0, ${now}, ${now}, '${u.role}', 0, 0);`,
+      VALUES (${quote(u.id)}, ${quote(u.name)}, ${quote(usernameToEmail(key))}, 0, ${now}, ${now}, '${u.role}', 0, 0);`,
     `INSERT INTO account (id, account_id, provider_id, user_id, password, created_at, updated_at)
       VALUES ('${randomUUID()}', '${u.id}', 'credential', '${u.id}', ${quote(hash)}, ${now}, ${now});`,
   );
@@ -74,7 +74,7 @@ addRequest(rana, "absence", 5, 5, { from: "09:00", to: "12:00", reason: "בדי�
 executeSql(sql.join("\n"), target);
 console.log(`
 ✔ נוספו נתוני דוגמה למסד המקומי. הסיסמה של כולם: ${PASSWORD}
-  admin@example.test   מנהל מערכת
-  dana@example.test    מנהלת מחלקת תמיכה
-  amir@example.test    מנהל שטח ותמיכה
-  noa@example.test, yossi@example.test, rana@example.test   עובדים`);
+  admin   מנהל מערכת
+  dana    מנהלת מחלקת תמיכה
+  amir    מנהל שטח ותמיכה
+  noa, yossi, rana   עובדים`);

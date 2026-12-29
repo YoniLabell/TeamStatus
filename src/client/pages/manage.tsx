@@ -149,7 +149,7 @@ export function MembersPage() {
     <>
       <PageTitle>אנשי הצוות</PageTitle>
       <ManageTabs />
-      <p className="muted">הוספת משתמשים, שיוך למחלקה ואיפוס סיסמה נעשים אצל מנהל המערכת.</p>
+      <p className="muted">לחיצה על שם מציגה את היסטוריית הבקשות.</p>
       {query.isPending ? (
         <Loading />
       ) : query.isError ? (
@@ -158,7 +158,7 @@ export function MembersPage() {
         <ul className="stack">
           {query.data.items.map((m) => (
             <li key={m.id}>
-              <Link to={`/manage/requests?userId=${m.id}`} className="card request-card">
+              <Link to={`/manage/members/${m.id}`} className="card request-card">
                 <span className="request-card-main">
                   <span className="request-card-head">
                     <strong>{m.name}</strong>
@@ -166,7 +166,7 @@ export function MembersPage() {
                   </span>
                   <span className="muted">{m.department.name}</span>
                   <span className="muted">
-                    <bdi>{m.email}</bdi>
+                    <bdi>{m.username}</bdi>
                   </span>
                   {m.pendingCount > 0 && <span>בקשות ממתינות: {m.pendingCount}</span>}
                 </span>

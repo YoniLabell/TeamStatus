@@ -46,6 +46,12 @@ export function query(sql, target) {
   return JSON.parse(output.slice(output.indexOf("["))).flatMap((r) => r.results);
 }
 
+/** זהה ל-src/shared/username.ts: שם משתמש נשמר בשדה המייל עם סיומת קבועה */
+export const usernameToEmail = (value) => {
+  const name = value.trim().toLowerCase();
+  return name.includes("@") ? name : `${name}@user.invalid`;
+};
+
 export function randomPassword() {
   const alphabet = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   const chars = Array.from({ length: 16 }, () => alphabet[randomInt(alphabet.length)]).join("");

@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   --ink: #17252b;
   --muted: #50636c;
   --line: #d5dee2;
@@ -16,8 +17,44 @@
   --rejected-soft: #fce8e6;
   --cancelled: #4d5a60;
   --cancelled-soft: #e9edef;
+  --brand-fill: #0f4c5c;
+  --approved-fill: #1c6638;
+  --rejected-fill: #a62020;
+  --tabs: #e4eaed;
+  --notice: #fff7ea;
+  --notice-line: #d9a65b;
+  --rejected-ink: #7c1515;
   --radius: 14px;
   --nav-height: 64px;
+}
+
+/* data-theme נקבע ב-public/theme.js */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #e6eef1;
+  --muted: #a3b5bd;
+  --line: #2c3c44;
+  --field-line: #6f848d;
+  --bg: #0f171b;
+  --surface: #18242a;
+  --brand: #7fcbdc;
+  --brand-dark: #d3f0f6;
+  --brand-soft: #1d3b45;
+  --pending: #ffc27a;
+  --pending-soft: #43300f;
+  --approved: #86dba2;
+  --approved-soft: #173a25;
+  --rejected: #ff9d95;
+  --rejected-soft: #47201e;
+  --cancelled: #b7c4ca;
+  --cancelled-soft: #2b383e;
+  --brand-fill: #1b6477;
+  --approved-fill: #237a45;
+  --rejected-fill: #b53a35;
+  --tabs: #223138;
+  --notice: #3a2c12;
+  --notice-line: #8a6a2f;
+  --rejected-ink: #ffc4bf;
 }
 
 *,
@@ -134,9 +171,16 @@ main.narrow {
 }
 
 .app-header {
-  background: var(--brand);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--brand-fill);
   padding: calc(10px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 10px
     max(16px, env(safe-area-inset-left));
+}
+.app-header .icon-button {
+  margin-block: -6px;
+  color: #fff;
 }
 .brand {
   display: inline-flex;
@@ -337,7 +381,7 @@ main.narrow {
   margin-inline-start: 4px;
   padding: 0 6px;
   border-radius: 99px;
-  background: var(--rejected);
+  background: var(--rejected-fill);
   color: #fff;
   font-size: 0.75rem;
   font-weight: 700;
@@ -470,7 +514,7 @@ main.narrow {
   touch-action: manipulation;
 }
 .calendar-day.today .calendar-number {
-  background: var(--brand);
+  background: var(--brand-fill);
   color: #fff;
 }
 .calendar-day[aria-pressed="true"] {
@@ -493,6 +537,23 @@ main.narrow {
   font-size: 0.8125rem;
   font-weight: 600;
   line-height: 1.35;
+}
+.year-summary {
+  gap: 14px;
+}
+.summary-counts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 10px;
+}
+.summary-counts li {
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+}
+.summary-counts strong {
+  font-size: 1.5rem;
+  line-height: 1.2;
 }
 .day-entry {
   display: flex;
@@ -523,7 +584,7 @@ main.narrow {
   padding: 8px 20px;
   border: 1px solid transparent;
   border-radius: 12px;
-  background: var(--brand);
+  background: var(--brand-fill);
   color: #fff;
   font: inherit;
   font-weight: 600;
@@ -551,10 +612,10 @@ main.narrow {
   border-color: var(--brand);
 }
 .button.approve {
-  background: var(--approved);
+  background: var(--approved-fill);
 }
 .button.reject {
-  background: var(--rejected);
+  background: var(--rejected-fill);
 }
 .button.danger-outline {
   background: var(--surface);
@@ -601,7 +662,7 @@ main.narrow {
   gap: 4px;
   padding: 4px;
   border-radius: 12px;
-  background: #e4eaed;
+  background: var(--tabs);
 }
 .tabs a {
   flex: 1;
@@ -649,7 +710,7 @@ textarea {
   padding: 10px 12px;
   border: 1px solid var(--field-line);
   border-radius: 10px;
-  background: #fff;
+  background: var(--surface);
   color: var(--ink);
 }
 input[type="date"],
@@ -782,14 +843,14 @@ fieldset {
 }
 .notice {
   padding: 12px 14px;
-  border: 1px solid #d9a65b;
+  border: 1px solid var(--notice-line);
   border-radius: 10px;
-  background: #fff7ea;
+  background: var(--notice);
 }
 .notice-error {
   border-color: var(--rejected);
   background: var(--rejected-soft);
-  color: #7c1515;
+  color: var(--rejected-ink);
 }
 .steps {
   display: grid;
@@ -818,6 +879,7 @@ fieldset {
 }
 
 dialog {
+  background: var(--surface);
   width: min(480px, calc(100% - 24px));
   max-height: calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   overflow-y: auto;
@@ -851,13 +913,13 @@ dialog::backdrop {
   max-width: 480px;
   padding: 4px 16px 4px 4px;
   border-radius: 12px;
-  background: var(--approved);
+  background: var(--approved-fill);
   color: #fff;
   font-weight: 500;
   pointer-events: auto;
 }
 .toast-error {
-  background: var(--rejected);
+  background: var(--rejected-fill);
 }
 .toast button {
   width: 44px;

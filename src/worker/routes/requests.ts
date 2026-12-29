@@ -15,6 +15,8 @@ import {
   getRequestDetail,
   listQuery,
   listRequests,
+  summarizeYear,
+  summaryQuery,
 } from "../lib/requests";
 
 export const requestRoutes = new Hono<AppEnv>()
@@ -27,6 +29,10 @@ export const requestRoutes = new Hono<AppEnv>()
     const body = parse(createBody, await c.req.json());
     const { id, created } = await createRequest(c.var.db, c.var.user.id, body);
     return c.json(await getRequestDetail(c.var.db, id, c.var.user.id), created ? 201 : 200);
+  })
+  .get("/summary", async (c) => {
+    const { year } = parse(summaryQuery, c.req.query());
+    return c.json(await summarizeYear(c.var.db, eq(request.userId, c.var.user.id), year));
   })
   .get("/:id", async (c) =>
     c.json(await getRequestDetail(c.var.db, c.req.param("id"), c.var.user.id)),

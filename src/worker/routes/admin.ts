@@ -10,13 +10,20 @@ import type {
 } from "../../shared/api-types";
 import { LIMITS, ROLES } from "../../shared/constants";
 import { addDays, addMonths, isValidMonth, todayInIsrael } from "../../shared/dates";
+import {
+  emailToUsername,
+  isValidUsername,
+  normalizeUsername,
+  usernameToEmail,
+} from "../../shared/username";
 import { writeBatch, type Db } from "../db/client";
 import { department, departmentManager, departmentMember, request, user } from "../db/schema";
 import type { AppEnv } from "../env";
-import { AWAITING_APPROVAL, isAwaitingApproval, isManagerOf } from "../lib/access";
+import { AWAITING_APPROVAL, isAwaitingApproval } from "../lib/access";
 import { AppError, invalid, notFound, parse } from "../lib/errors";
 import { requireRole } from "../lib/middleware";
 import { temporaryPassword } from "../lib/temporary-password";
+import { usernameField, usernameTaken } from "../lib/username";
 
 const PAGE_SIZE = 30;
 const name = z.string().trim().min(2).max(LIMITS.nameMax);
@@ -24,12 +31,13 @@ const id = z.string().min(1).max(64);
 
 const createUserBody = z.object({
   name,
-  email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
+  username: usernameField,
   role: z.enum(ROLES),
   departmentId: id.nullable(),
 });
 const updateUserBody = z.object({
   name,
+  username: z.string().max(254).transform(normalizeUsername),
   role: z.enum(ROLES),
   departmentId: id.nullable(),
   active: z.boolean(),
@@ -105,8 +113,9 @@ async function loadUsers(db: Db, where: ReturnType<typeof and>, limit: number, o
         )
     : [];
   return rows.map(
-    ({ banned, awaitingApproval, departmentId, departmentName, ...row }): AdminUser => ({
+    ({ banned, email, awaitingApproval, departmentId, departmentName, ...row }): AdminUser => ({
       ...row,
+      username: emailToUsername(email),
       active: !banned,
       awaitingApproval: Boolean(awaitingApproval),
       department: departmentId && departmentName ? { id: departmentId, name: departmentName } : null,
@@ -154,15 +163,16 @@ export const adminRoutes = new Hono<AppEnv>()
     const { db, auth, user: actor } = c.var;
     const body = parse(createUserBody, await c.req.json());
     await assertDepartment(db, body.departmentId, body.role);
-    const [taken] = await db.select({ id: user.id }).from(user).where(eq(user.email, body.email));
-    if (taken) throw invalid({ email: "כבר קיים משתמש עם המייל הזה" });
+    const email = usernameToEmail(body.username);
+    const [taken] = await db.select({ id: user.id }).from(user).where(eq(user.email, email));
+    if (taken) throw usernameTaken();
 
     const password = temporaryPassword();
     // Better Auth יוצר את המשתמש והסיסמה. המשתמש נולד מושבת ומופעל רק יחד עם השיוך וה-audit,
     // כך שכשל באמצע לעולם אינו משאיר חשבון פעיל ולא מתועד.
     const { user: created } = await auth.api.createUser({
       body: {
-        email: body.email,
+        email,
         name: body.name,
         password,
         role: body.role,
@@ -189,6 +199,10 @@ export const adminRoutes = new Hono<AppEnv>()
     if (userId === actor.id && (body.role !== "admin" || !body.active)) {
       throw new AppError(409, "SELF_LOCKOUT", "אי אפשר להשבית את עצמך או להסיר ממך את תפקיד הניהול");
     }
+    // חשבון ותיק יכול להישאר עם המייל שלו; שם חדש חייב להיות תקין
+    if (body.username !== before.username && !isValidUsername(body.username)) {
+      throw invalid({ username: "שם המשתמש אינו תקין" });
+    }
     // משתמש מושבת יכול להישאר במחלקה שאינה פעילה; שיוך חדש חייב להיות למחלקה פעילה
     if (
       before.awaitingApproval ||
@@ -205,6 +219,7 @@ export const adminRoutes = new Hono<AppEnv>()
     const details = JSON.stringify({
       before: {
         name: before.name,
+        username: before.username,
         role: before.role,
         departmentId: before.department?.id ?? null,
         active: before.active,
@@ -212,7 +227,7 @@ export const adminRoutes = new Hono<AppEnv>()
       after: body,
     });
     const staysAdmin = body.role === "admin" && body.active ? 1 : 0;
-    const [audited] = await writeBatch(db, [
+    const statements = [
       // התנאי מונע משני מנהלי מערכת להסיר זה את זה באותו רגע
       sql`
         insert into audit_log (id, actor_id, entity_type, entity_id, action, details, created_at)
@@ -220,7 +235,7 @@ export const adminRoutes = new Hono<AppEnv>()
         where u.id = ${userId} and (${staysAdmin} = 1 or exists (
           select 1 from user a where a.role = 'admin' and a.banned = 0 and a.id <> ${userId}))`,
       sql`
-        update user set name = ${body.name}, role = ${body.role}, banned = ${body.active ? 0 : 1},
+        update user set name = ${body.name}, email = ${usernameToEmail(body.username)}, role = ${body.role}, banned = ${body.active ? 0 : 1},
           ban_reason = null, updated_at = ${now} where id = ${userId} and ${applied}`,
       // השבתה מבטלת מיד את כל ה-sessions הקיימים
       sql`delete from session where user_id = ${userId} and ${body.active ? 0 : 1} = 1 and ${applied}`,
@@ -240,8 +255,14 @@ export const adminRoutes = new Hono<AppEnv>()
         update request set department_id = ${body.departmentId}, version = version + 1, updated_at = ${now}
         where user_id = ${userId} and status = 'pending'
           and department_id <> ${body.departmentId} and ${applied}`,
-    ]);
-    if (!audited) throw lastAdmin();
+    ];
+    try {
+      const [audited] = await writeBatch(db, statements);
+      if (!audited) throw lastAdmin();
+    } catch (error) {
+      if (isUniqueViolation(error)) throw usernameTaken();
+      throw error;
+    }
     return c.json(await getUser(db, userId));
   })
 
@@ -266,9 +287,9 @@ export const adminRoutes = new Hono<AppEnv>()
     return c.json({ ok: true });
   })
 
-  /** סטטוס לכל יום בחודש, בכל המחלקות או באחת. בלי סיבות הבקשות. */
+  /** סטטוס לכל יום בחודש, בכל המחלקות או באחת. */
   .get("/calendar", async (c) => {
-    const { db, user: me } = c.var;
+    const { db } = c.var;
     const query = parse(calendarQuery, c.req.query());
     const today = todayInIsrael();
     const month = query.month ?? today.slice(0, 7);
@@ -288,7 +309,6 @@ export const adminRoutes = new Hono<AppEnv>()
           fromTime: request.fromTime,
           toTime: request.toTime,
           status: request.status,
-          canOpen: sql<number>`(${request.userId} = ${me.id} or ${isManagerOf(sql`${request.departmentId}`, me.id)})`,
         })
         .from(request)
         .innerJoin(user, eq(user.id, request.userId))
@@ -321,11 +341,10 @@ export const adminRoutes = new Hono<AppEnv>()
     return c.json({
       month,
       today,
-      entries: rows.map(({ userId, userName, status, canOpen, ...row }) => ({
+      entries: rows.map(({ userId, userName, status, ...row }) => ({
         ...row,
         status: status as CalendarEntry["status"],
         requester: { id: userId, name: userName },
-        canOpen: Boolean(canOpen),
       })),
       members,
     } satisfies AdminCalendar);
@@ -386,15 +405,17 @@ export const adminRoutes = new Hono<AppEnv>()
     return c.json({ items });
   })
 
-  /** משתמשים שאפשר למנות למנהלי מחלקה */
+  /** משתמשים שאפשר למנות למנהלי מחלקה. מנהלי מערכת מנהלים את כולן גם בלי מינוי. */
   .get("/manager-candidates", async (c) => {
-    const items = await c.var.db
+    const rows = await c.var.db
       .select({ id: user.id, name: user.name, email: user.email })
       .from(user)
-      .where(and(inArray(user.role, ["manager", "admin"]), eq(user.banned, false)))
+      .where(and(eq(user.role, "manager"), eq(user.banned, false)))
       .orderBy(asc(user.name))
       .limit(500);
-    return c.json({ items });
+    return c.json({
+      items: rows.map(({ email, ...row }) => ({ ...row, username: emailToUsername(email) })),
+    });
   })
 
   .post("/departments", async (c) => {

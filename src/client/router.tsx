@@ -3,6 +3,7 @@ import { RequireRole, Root, Shell, UnexpectedError } from "./layout";
 import { AccountPage } from "./pages/account";
 import { DepartmentsPage, UsersPage } from "./pages/admin";
 import { CalendarPage } from "./pages/calendar";
+import { MemberHistoryPage } from "./pages/history";
 import { InstallPage } from "./pages/install";
 import { LoginPage, ChangePasswordPage } from "./pages/login";
 import { DashboardPage, ManagedRequestsPage, MembersPage } from "./pages/manage";
@@ -37,6 +38,7 @@ export const router = createBrowserRouter([
               { path: "/manage", element: <DashboardPage /> },
               { path: "/manage/requests", element: <ManagedRequestsPage /> },
               { path: "/manage/members", element: <MembersPage /> },
+              { path: "/manage/members/:id", element: <MemberHistoryPage /> },
             ],
           },
           {

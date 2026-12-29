@@ -98,17 +98,10 @@ function useRequestAction(id: string, path: string, success: string) {
 
 function DecisionPanel({ request }: { request: RequestDetail }) {
   const [note, setNote] = useState("");
-  const [noteError, setNoteError] = useState("");
   const [choice, setChoice] = useState<"approved" | "rejected">("approved");
   const decide = useRequestAction(request.id, "decision", "ההחלטה נשמרה");
   const send = (decision: "approved" | "rejected") => {
     if (decide.isPending) return;
-    if (decision === "rejected" && !note.trim()) {
-      setNoteError("בדחייה יש לכתוב הערה");
-      document.getElementById("decision-note")?.focus();
-      return;
-    }
-    setNoteError("");
     setChoice(decision);
     decide.mutate({ decision, note: note.trim() || null, version: request.version });
   };
@@ -116,24 +109,14 @@ function DecisionPanel({ request }: { request: RequestDetail }) {
     <section className="card form">
       <h2>החלטה</h2>
       <div className="field">
-        <label htmlFor="decision-note">הערה למגיש (חובה בדחייה)</label>
+        <label htmlFor="decision-note">הערה למגיש (לא חובה)</label>
         <textarea
           id="decision-note"
           rows={3}
           maxLength={LIMITS.noteMax}
           value={note}
-          onChange={(e) => {
-            setNote(e.target.value);
-            setNoteError("");
-          }}
-          aria-invalid={noteError ? true : undefined}
-          aria-describedby={noteError ? "decision-note-error" : undefined}
+          onChange={(e) => setNote(e.target.value)}
         />
-        {noteError && (
-          <span id="decision-note-error" className="field-error" role="alert">
-            {noteError}
-          </span>
-        )}
       </div>
       <FormError error={isStale(decide.error) ? null : decide.error} />
       <div className="button-pair">

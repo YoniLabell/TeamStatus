@@ -50,11 +50,9 @@ function DayDetails({ day, entries, members }: { day: string; entries: CalendarE
                   </span>
                 </div>
                 <StatusBadge status={e.status} />
-                {e.canOpen && (
-                  <Link to={`/requests/${e.id}`} aria-label={`פרטי הבקשה של ${e.requester.name}`}>
-                    לפרטים
-                  </Link>
-                )}
+                <Link to={`/requests/${e.id}`} aria-label={`לפרטים: ${e.requester.name}`}>
+                  לפרטים
+                </Link>
               </li>
             );
           })}

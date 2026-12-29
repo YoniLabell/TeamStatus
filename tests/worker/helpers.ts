@@ -81,8 +81,8 @@ export class Client {
     return { status: response.status, body: (await response.json()) as T, headers: response.headers };
   }
 
-  signIn(email: string, password = PASSWORD) {
-    return this.call("POST", "/auth/sign-in", { email, password });
+  signIn(username: string, password = PASSWORD) {
+    return this.call("POST", "/auth/sign-in", { username, password });
   }
 }
 

@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import type { Me } from "../../shared/api-types";
 import type { Role } from "../../shared/constants";
 import { todayInIsrael } from "../../shared/dates";
+import { emailToUsername } from "../../shared/username";
 import { department, departmentManager, departmentMember, user as userTable } from "../db/schema";
 import type { AppEnv } from "../env";
 import { hasOtherManager, isAwaitingApproval } from "../lib/access";
@@ -34,7 +35,7 @@ export const meRoutes = new Hono<AppEnv>().get("/", async (c) => {
   return c.json({
     id: user.id,
     name: user.name,
-    email: user.email,
+    username: emailToUsername(user.email),
     role: user.role as Role,
     mustChangePassword: user.mustChangePassword,
     department: own ? { id: own.id, name: own.name } : null,

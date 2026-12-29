@@ -2,23 +2,25 @@ import { and, asc, count, eq, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { LIMITS } from "../../shared/constants";
+import { usernameToEmail } from "../../shared/username";
 import { writeBatch } from "../db/client";
 import { department, user } from "../db/schema";
 import type { AppEnv } from "../env";
 import { AWAITING_APPROVAL, isAwaitingApproval } from "../lib/access";
 import { AppError, invalid, parse } from "../lib/errors";
+import { usernameField, usernameTaken } from "../lib/username";
 
 /**
  * רק הפעולות שכאן נחשפות. נתיבי Better Auth המובנים (הרשמה, admin, עדכון משתמש) אינם נגישים מהרשת.
  * התשובה אינה כוללת את ה-session token: הוא נמצא רק ב-cookie מסוג HttpOnly.
  */
 const signInBody = z.object({
-  email: z.string().trim().toLowerCase().max(254),
+  username: z.string().trim().max(254),
   password: z.string().min(1).max(LIMITS.passwordMax),
 });
 const registerBody = z.object({
   name: z.string().trim().min(2).max(LIMITS.nameMax),
-  email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
+  username: usernameField,
   password: z.string().max(LIMITS.passwordMax),
   departmentId: z.string().min(1).max(64).nullable(),
 });
@@ -28,8 +30,8 @@ const changePasswordBody = z.object({
 });
 
 const ERRORS: Record<string, { message: string; field?: string }> = {
-  INVALID_EMAIL_OR_PASSWORD: { message: "המייל או הסיסמה שגויים" },
-  INVALID_EMAIL: { message: "המייל או הסיסמה שגויים" },
+  INVALID_EMAIL_OR_PASSWORD: { message: "שם המשתמש או הסיסמה שגויים" },
+  INVALID_EMAIL: { message: "שם המשתמש או הסיסמה שגויים" },
   BANNED_USER: { message: "המשתמש מושבת. יש לפנות למנהל המערכת." },
   INVALID_PASSWORD: { message: "הסיסמה הנוכחית שגויה", field: "currentPassword" },
   PASSWORD_TOO_SHORT: {
@@ -39,7 +41,6 @@ const ERRORS: Record<string, { message: string; field?: string }> = {
   PASSWORD_UNCHANGED: { message: "יש לבחור סיסמה שונה מהנוכחית", field: "newPassword" },
 };
 
-const emailTaken = () => invalid({ email: "כבר קיים חשבון או הרשמה עם המייל הזה" });
 /** תקרה להרשמות פתוחות, כדי שהצפה אוטומטית לא תמלא את המסד */
 const MAX_OPEN_REGISTRATIONS = 200;
 
@@ -78,18 +79,19 @@ async function forward(c: Context<AppEnv>, path: string, body: unknown) {
 
 export const authRoutes = new Hono<AppEnv>()
   .post("/sign-in", async (c) => {
-    const body = parse(signInBody, await c.req.json());
-    const { success } = await c.env.LOGIN_LIMITER.limit({ key: `login:${body.email}` });
+    const { username, password } = parse(signInBody, await c.req.json());
+    const email = usernameToEmail(username);
+    const { success } = await c.env.LOGIN_LIMITER.limit({ key: `login:${email}` });
     if (!success) throw tooMany();
     try {
-      return await forward(c, "/sign-in/email", body);
+      return await forward(c, "/sign-in/email", { email, password });
     } catch (error) {
       // מגיעים לכאן רק אחרי סיסמה נכונה, ולכן אין כאן חשיפה של חשבונות
       if (error instanceof AppError && error.code === "BANNED_USER") {
         const [awaiting] = await c.var.db
           .select({ id: user.id })
           .from(user)
-          .where(and(eq(user.email, body.email), isAwaitingApproval));
+          .where(and(eq(user.email, email), isAwaitingApproval));
         if (awaiting) {
           throw new AppError(403, "AWAITING_APPROVAL", "ההרשמה שלך עוד ממתינה לאישור של מנהל המערכת.");
         }
@@ -128,14 +130,15 @@ export const authRoutes = new Hono<AppEnv>()
     if ((open?.value ?? 0) >= MAX_OPEN_REGISTRATIONS) {
       throw new AppError(503, "REGISTRATION_FULL", "אי אפשר להירשם כרגע. יש לפנות למנהל המערכת.");
     }
-    const taken = () => db.select({ id: user.id }).from(user).where(eq(user.email, body.email));
-    if ((await taken()).length) throw emailTaken();
+    const email = usernameToEmail(body.username);
+    const taken = () => db.select({ id: user.id }).from(user).where(eq(user.email, email));
+    if ((await taken()).length) throw usernameTaken();
 
     let userId: string;
     try {
       const { user: created } = await auth.api.createUser({
         body: {
-          email: body.email,
+          email,
           name: body.name,
           password: body.password,
           role: "employee",
@@ -144,8 +147,8 @@ export const authRoutes = new Hono<AppEnv>()
       });
       userId = created.id;
     } catch (error) {
-      // שתי הרשמות מקבילות עם אותו מייל
-      if ((await taken()).length) throw emailTaken();
+      // שתי הרשמות מקבילות עם אותו שם משתמש
+      if ((await taken()).length) throw usernameTaken();
       throw error;
     }
     await writeBatch(db, [
