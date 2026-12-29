@@ -1,16 +1,26 @@
+import { and, asc, count, eq, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
 import { LIMITS } from "../../shared/constants";
+import { writeBatch } from "../db/client";
+import { department, user } from "../db/schema";
 import type { AppEnv } from "../env";
-import { AppError, parse } from "../lib/errors";
+import { AWAITING_APPROVAL, isAwaitingApproval } from "../lib/access";
+import { AppError, invalid, parse } from "../lib/errors";
 
 /**
- * רק שלוש פעולות נחשפות. שאר נתיבי Better Auth (הרשמה, admin, עדכון משתמש) אינם נגישים מהרשת.
+ * רק הפעולות שכאן נחשפות. נתיבי Better Auth המובנים (הרשמה, admin, עדכון משתמש) אינם נגישים מהרשת.
  * התשובה אינה כוללת את ה-session token: הוא נמצא רק ב-cookie מסוג HttpOnly.
  */
 const signInBody = z.object({
   email: z.string().trim().toLowerCase().max(254),
   password: z.string().min(1).max(LIMITS.passwordMax),
+});
+const registerBody = z.object({
+  name: z.string().trim().min(2).max(LIMITS.nameMax),
+  email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
+  password: z.string().max(LIMITS.passwordMax),
+  departmentId: z.string().min(1).max(64).nullable(),
 });
 const changePasswordBody = z.object({
   currentPassword: z.string().min(1).max(LIMITS.passwordMax),
@@ -28,6 +38,10 @@ const ERRORS: Record<string, { message: string; field?: string }> = {
   },
   PASSWORD_UNCHANGED: { message: "יש לבחור סיסמה שונה מהנוכחית", field: "newPassword" },
 };
+
+const emailTaken = () => invalid({ email: "כבר קיים חשבון או הרשמה עם המייל הזה" });
+/** תקרה להרשמות פתוחות, כדי שהצפה אוטומטית לא תמלא את המסד */
+const MAX_OPEN_REGISTRATIONS = 200;
 
 const tooMany = () =>
   new AppError(429, "RATE_LIMITED", "יותר מדי ניסיונות. יש להמתין דקה ולנסות שוב.");
@@ -67,7 +81,78 @@ export const authRoutes = new Hono<AppEnv>()
     const body = parse(signInBody, await c.req.json());
     const { success } = await c.env.LOGIN_LIMITER.limit({ key: `login:${body.email}` });
     if (!success) throw tooMany();
-    return forward(c, "/sign-in/email", body);
+    try {
+      return await forward(c, "/sign-in/email", body);
+    } catch (error) {
+      // מגיעים לכאן רק אחרי סיסמה נכונה, ולכן אין כאן חשיפה של חשבונות
+      if (error instanceof AppError && error.code === "BANNED_USER") {
+        const [awaiting] = await c.var.db
+          .select({ id: user.id })
+          .from(user)
+          .where(and(eq(user.email, body.email), isAwaitingApproval));
+        if (awaiting) {
+          throw new AppError(403, "AWAITING_APPROVAL", "ההרשמה שלך עוד ממתינה לאישור של מנהל המערכת.");
+        }
+      }
+      throw error;
+    }
+  })
+  /** שמות המחלקות הפעילות, לטופס ההרשמה */
+  .get("/departments", async (c) => {
+    const items = await c.var.db
+      .select({ id: department.id, name: department.name })
+      .from(department)
+      .where(eq(department.active, true))
+      .orderBy(asc(department.name));
+    return c.json({ items });
+  })
+  /** הרשמה עצמית: תמיד בתפקיד עובד, ותמיד חסומה עד לאישור של מנהל מערכת */
+  .post("/register", async (c) => {
+    const { db, auth } = c.var;
+    const body = parse(registerBody, await c.req.json());
+    if (body.password.length < LIMITS.passwordMin) {
+      throw invalid({ password: `הסיסמה צריכה לכלול לפחות ${LIMITS.passwordMin} תווים` });
+    }
+    const ip = c.req.header("cf-connecting-ip") ?? "unknown";
+    const { success } = await c.env.LOGIN_LIMITER.limit({ key: `register:${ip}` });
+    if (!success) throw tooMany();
+
+    const active = await db
+      .select({ id: department.id })
+      .from(department)
+      .where(eq(department.active, true));
+    if (body.departmentId ? !active.some((d) => d.id === body.departmentId) : active.length) {
+      throw invalid({ departmentId: "יש לבחור מחלקה מהרשימה" });
+    }
+    const [open] = await db.select({ value: count() }).from(user).where(isAwaitingApproval);
+    if ((open?.value ?? 0) >= MAX_OPEN_REGISTRATIONS) {
+      throw new AppError(503, "REGISTRATION_FULL", "אי אפשר להירשם כרגע. יש לפנות למנהל המערכת.");
+    }
+    const taken = () => db.select({ id: user.id }).from(user).where(eq(user.email, body.email));
+    if ((await taken()).length) throw emailTaken();
+
+    let userId: string;
+    try {
+      const { user: created } = await auth.api.createUser({
+        body: {
+          email: body.email,
+          name: body.name,
+          password: body.password,
+          role: "employee",
+          data: { banned: true, banReason: AWAITING_APPROVAL, mustChangePassword: false },
+        },
+      });
+      userId = created.id;
+    } catch (error) {
+      // שתי הרשמות מקבילות עם אותו מייל
+      if ((await taken()).length) throw emailTaken();
+      throw error;
+    }
+    await writeBatch(db, [
+      sql`insert into department_member (user_id, department_id)
+        select ${userId}, id from department where id = ${body.departmentId}`,
+    ]);
+    return c.json({ ok: true }, 201);
   })
   .post("/sign-out", (c) => forward(c, "/sign-out", {}))
   .post("/change-password", async (c) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addDays, daysInclusive, formatTimestamp, isValidDate, isValidTime, todayInIsrael } from "../../src/shared/dates";
+import { addDays, daysInclusive, formatTimestamp, isValidDate, isValidTime, todayInIsrael, addMonths, isValidMonth, monthDays, weekday } from "../../src/shared/dates";
 
 describe("תאריכים לפי שעון ישראל", () => {
   it("קובע את היום הנוכחי לפי שעון חורף (UTC+2)", () => {
@@ -26,5 +26,17 @@ describe("תאריכים לפי שעון ישראל", () => {
     expect(isValidDate("2026-2-9")).toBe(false);
     expect(isValidTime("24:00")).toBe(false);
     expect(isValidTime("08:30")).toBe(true);
+  });
+});
+
+describe("חודשים", () => {
+  it("מעבר שנה, שנה מעוברת ויום ראשון בשבוע", () => {
+    expect(addMonths("2026-12", 1)).toBe("2027-01");
+    expect(addMonths("2027-01", -1)).toBe("2026-12");
+    expect(monthDays("2028-02")).toHaveLength(29);
+    expect(monthDays("2026-12").at(-1)).toBe("2026-12-31");
+    expect(weekday("2026-12-27")).toBe(0);
+    expect(isValidMonth("2026-13")).toBe(false);
+    expect(isValidMonth("2026-1")).toBe(false);
   });
 });

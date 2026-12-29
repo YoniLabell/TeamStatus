@@ -152,6 +152,66 @@ test("אדמין: יצירת משתמש, סיסמה זמנית, החלפה חו�
   await expect(user.getByRole("heading", { name: "כניסה" })).toBeVisible();
 });
 
+test("הרשמה עצמית: המתנה, אישור אדמין וכניסה", async ({ page, browser, baseURL }, info) => {
+  const key = `self-${info.project.name}`;
+  const name = `נרשם ${info.project.name}`;
+  await page.goto("/login");
+  await page.getByRole("link", { name: "הרשמה לעובדים חדשים" }).click();
+  await page.getByRole("button", { name: "שליחת ההרשמה" }).click();
+  await expect(page.getByLabel("שם מלא")).toBeFocused();
+  await page.getByLabel("שם מלא").fill(name);
+  await page.getByLabel("מייל").fill(`${key}@example.test`);
+  await page.getByLabel("מחלקה").selectOption({ label: "שטח" });
+  await page.getByLabel("סיסמה", { exact: true }).fill("my-own-password-1");
+  await page.getByLabel("הסיסמה שוב").fill("my-own-password-1");
+  await page.getByRole("button", { name: "שליחת ההרשמה" }).click();
+  await expect(page.getByRole("heading", { name: "ההרשמה נשלחה" })).toBeVisible();
+  await page.getByRole("link", { name: "למסך הכניסה" }).click();
+  await signIn(page, key, "my-own-password-1");
+  await expect(page.getByText("עוד ממתינה לאישור")).toBeVisible();
+
+  const admin = await (await browser.newContext({ ...info.project.use, baseURL })).newPage();
+  await admin.goto("/login");
+  await admin.getByRole("link", { name: "כניסת מנהל מערכת" }).click();
+  await signIn(admin, "admin");
+  await expect(admin.getByRole("heading", { name: "לוח שנה" })).toBeVisible();
+  await admin.getByRole("link", { name: /^משתמשים/ }).click();
+  await admin.getByRole("button", { name: `אישור הרשמה: ${name}` }).click();
+  await expectNoSideScroll(admin);
+  await admin.getByRole("dialog").getByRole("button", { name: "אישור", exact: true }).click();
+  await expect(admin.getByText("ההרשמה אושרה")).toBeVisible();
+
+  await page.getByRole("button", { name: "כניסה" }).click();
+  await expect(page.getByRole("heading", { name: `שלום, ${name}` })).toBeVisible();
+});
+
+test("לוח שנה: סטטוס לכל יום, מעבר חודש, וחסימה למי שאינו אדמין", async ({ page }) => {
+  await page.goto("/login/admin");
+  await signIn(page, "admin");
+  const today = page.locator('[aria-current="date"]');
+  await expect(today).toHaveAttribute("aria-pressed", "true");
+  await expect(today).toHaveAccessibleName(/אושרו.*ממתינות/);
+  const yossi = page.locator(".day-entry", { hasText: "יוסי מזרחי" });
+  await expect(yossi).toContainText("חופשה");
+  await expect(yossi).toContainText("אושר");
+  await expect(page.locator(".day-entry", { hasText: "ראנה חדאד" })).toContainText("ממתין לאישור");
+  await page.getByText("בלי בקשה ביום הזה").click();
+  await expect(page.locator(".day-rest")).toContainText("דנה כהן");
+  await page.getByLabel("מחלקה").selectOption({ label: "שטח" });
+  await expect(yossi).toHaveCount(0);
+
+  await page.getByRole("button", { name: "החודש הבא" }).click();
+  await expect(page.locator(".calendar-day").first()).toHaveAttribute("aria-pressed", "true");
+  await expect(today).toHaveCount(0);
+  await page.getByRole("button", { name: "היום" }).click();
+  await expect(today).toHaveAttribute("aria-pressed", "true");
+
+  await signOut(page);
+  await page.goto("/login/admin");
+  await signIn(page, "dana");
+  await expect(page.getByRole("heading", { name: "אין הרשאה" })).toBeVisible();
+});
+
 test("כל המסכים: RTL, ללא גלילה אופקית ב-320px, נגישות וניווט ישיר", async ({ page }) => {
   test.setTimeout(90_000);
   const check = async (path: string, heading: string | RegExp) => {
@@ -164,6 +224,9 @@ test("כל המסכים: RTL, ללא גלילה אופקית ב-320px, נגיש�
   };
   await page.setViewportSize({ width: 320, height: 568 });
   await check("/login", "כניסה");
+  await check("/login/admin", "כניסת מנהל מערכת");
+  await check("/register", "הרשמה");
+  await page.goto("/login");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.locator("html")).toHaveAttribute("lang", "he");
   await signIn(page, "dana");
@@ -188,6 +251,7 @@ test("כל המסכים: RTL, ללא גלילה אופקית ב-320px, נגיש�
   await signOut(page);
   await signIn(page, "admin");
   await expect(page.getByRole("heading", { name: /^שלום/ })).toBeVisible();
+  await check("/admin/calendar", "לוח שנה");
   await check("/admin/users", "משתמשים");
   await check("/admin/departments", "מחלקות");
   await page.getByRole("button", { name: "עריכה: תמיכה" }).click();

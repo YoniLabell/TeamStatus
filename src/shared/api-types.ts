@@ -14,6 +14,8 @@ export interface Me {
   managedDepartments: { id: string; name: string }[];
   /** האם יש מישהו אחר שיכול להחליט בבקשות של המשתמש */
   hasApprover: boolean;
+  /** הרשמות שממתינות לאישור. למנהל מערכת בלבד, אחרת 0 */
+  pendingRegistrations: number;
   today: string;
 }
 
@@ -85,6 +87,8 @@ export interface AdminUser {
   email: string;
   role: Role;
   active: boolean;
+  /** נרשם בעצמו וממתין לאישור מנהל המערכת */
+  awaitingApproval: boolean;
   mustChangePassword: boolean;
   department: { id: string; name: string } | null;
   managedDepartments: { id: string; name: string }[];
@@ -102,4 +106,27 @@ export interface AdminDepartment {
   active: boolean;
   memberCount: number;
   managers: { id: string; name: string; active: boolean }[];
+}
+
+/** בלי סיבת הבקשה: מנהל מערכת רואה סטטוס בלבד */
+export interface CalendarEntry {
+  id: string;
+  requester: { id: string; name: string };
+  departmentName: string;
+  type: RequestType;
+  startDate: string;
+  endDate: string;
+  fromTime: string | null;
+  toTime: string | null;
+  status: "pending" | "approved";
+  /** האם מנהל המערכת הוא גם מנהל המחלקה, ולכן רשאי לפתוח את הבקשה */
+  canOpen: boolean;
+}
+
+export interface AdminCalendar {
+  month: string;
+  today: string;
+  entries: CalendarEntry[];
+  /** המשתמשים הפעילים ששייכים למחלקה */
+  members: { id: string; name: string }[];
 }

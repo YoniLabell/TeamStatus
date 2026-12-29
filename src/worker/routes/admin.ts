@@ -1,11 +1,19 @@
-import { and, asc, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
-import type { AdminDepartment, AdminUser, AdminUserPage } from "../../shared/api-types";
+import type {
+  AdminCalendar,
+  AdminDepartment,
+  AdminUser,
+  AdminUserPage,
+  CalendarEntry,
+} from "../../shared/api-types";
 import { LIMITS, ROLES } from "../../shared/constants";
+import { addDays, addMonths, isValidMonth, todayInIsrael } from "../../shared/dates";
 import { writeBatch, type Db } from "../db/client";
-import { department, departmentManager, departmentMember, user } from "../db/schema";
+import { department, departmentManager, departmentMember, request, user } from "../db/schema";
 import type { AppEnv } from "../env";
+import { AWAITING_APPROVAL, isAwaitingApproval, isManagerOf } from "../lib/access";
 import { AppError, invalid, notFound, parse } from "../lib/errors";
 import { requireRole } from "../lib/middleware";
 import { temporaryPassword } from "../lib/temporary-password";
@@ -30,6 +38,10 @@ const usersQuery = z.object({
   q: z.string().trim().max(40).default(""),
   role: z.enum(ROLES).optional(),
   page: z.coerce.number().int().min(1).max(1000).default(1),
+});
+const calendarQuery = z.object({
+  month: z.string().refine(isValidMonth).optional(),
+  departmentId: id.optional(),
 });
 const createDepartmentBody = z.object({ name });
 const updateDepartmentBody = z.object({
@@ -67,6 +79,7 @@ async function loadUsers(db: Db, where: ReturnType<typeof and>, limit: number, o
       email: user.email,
       role: user.role,
       banned: user.banned,
+      awaitingApproval: isAwaitingApproval,
       mustChangePassword: user.mustChangePassword,
       departmentId: department.id,
       departmentName: department.name,
@@ -75,7 +88,8 @@ async function loadUsers(db: Db, where: ReturnType<typeof and>, limit: number, o
     .leftJoin(departmentMember, eq(departmentMember.userId, user.id))
     .leftJoin(department, eq(department.id, departmentMember.departmentId))
     .where(where)
-    .orderBy(asc(user.name), asc(user.id))
+    // מי שממתין לאישור מופיע ראשון
+    .orderBy(desc(isAwaitingApproval), asc(user.name), asc(user.id))
     .limit(limit)
     .offset(offset);
   const managed = rows.length
@@ -91,9 +105,10 @@ async function loadUsers(db: Db, where: ReturnType<typeof and>, limit: number, o
         )
     : [];
   return rows.map(
-    ({ banned, departmentId, departmentName, ...row }): AdminUser => ({
+    ({ banned, awaitingApproval, departmentId, departmentName, ...row }): AdminUser => ({
       ...row,
       active: !banned,
+      awaitingApproval: Boolean(awaitingApproval),
       department: departmentId && departmentName ? { id: departmentId, name: departmentName } : null,
       managedDepartments: managed
         .filter((m) => m.userId === row.id)
@@ -175,12 +190,17 @@ export const adminRoutes = new Hono<AppEnv>()
       throw new AppError(409, "SELF_LOCKOUT", "אי אפשר להשבית את עצמך או להסיר ממך את תפקיד הניהול");
     }
     // משתמש מושבת יכול להישאר במחלקה שאינה פעילה; שיוך חדש חייב להיות למחלקה פעילה
-    if (body.departmentId !== (before.department?.id ?? null) || body.role !== before.role) {
+    if (
+      before.awaitingApproval ||
+      body.departmentId !== (before.department?.id ?? null) ||
+      body.role !== before.role
+    ) {
       await assertDepartment(db, body.departmentId, body.role);
     }
 
     const auditId = crypto.randomUUID();
     const now = Date.now();
+    const action = before.awaitingApproval && body.active ? "registration_approved" : "updated";
     const applied = sql`exists (select 1 from audit_log where id = ${auditId})`;
     const details = JSON.stringify({
       before: {
@@ -196,12 +216,12 @@ export const adminRoutes = new Hono<AppEnv>()
       // התנאי מונע משני מנהלי מערכת להסיר זה את זה באותו רגע
       sql`
         insert into audit_log (id, actor_id, entity_type, entity_id, action, details, created_at)
-        select ${auditId}, ${actor.id}, 'user', u.id, 'updated', ${details}, ${now} from user u
+        select ${auditId}, ${actor.id}, 'user', u.id, ${action}, ${details}, ${now} from user u
         where u.id = ${userId} and (${staysAdmin} = 1 or exists (
           select 1 from user a where a.role = 'admin' and a.banned = 0 and a.id <> ${userId}))`,
       sql`
         update user set name = ${body.name}, role = ${body.role}, banned = ${body.active ? 0 : 1},
-          updated_at = ${now} where id = ${userId} and ${applied}`,
+          ban_reason = null, updated_at = ${now} where id = ${userId} and ${applied}`,
       // השבתה מבטלת מיד את כל ה-sessions הקיימים
       sql`delete from session where user_id = ${userId} and ${body.active ? 0 : 1} = 1 and ${applied}`,
       sql`delete from department_manager where user_id = ${userId}
@@ -223,6 +243,92 @@ export const adminRoutes = new Hono<AppEnv>()
     ]);
     if (!audited) throw lastAdmin();
     return c.json(await getUser(db, userId));
+  })
+
+  /** דחיית הרשמה: הפרטים נמחקים, ונשאר רק רישום של הפעולה. חל אך ורק על מי שעוד לא אושר. */
+  .post("/users/:id/reject-registration", async (c) => {
+    const { db, user: actor } = c.var;
+    const userId = c.req.param("id");
+    const auditId = crypto.randomUUID();
+    const applied = sql`exists (select 1 from audit_log where id = ${auditId})`;
+    const [audited] = await writeBatch(db, [
+      sql`
+        insert into audit_log (id, actor_id, entity_type, entity_id, action, details, created_at)
+        select ${auditId}, ${actor.id}, 'user', id, 'registration_rejected', null, ${Date.now()} from user
+        where id = ${userId} and banned = 1 and ban_reason = ${AWAITING_APPROVAL}`,
+      sql`delete from department_member where user_id = ${userId} and ${applied}`,
+      sql`delete from account where user_id = ${userId} and ${applied}`,
+      sql`delete from user where id = ${userId} and ${applied}`,
+    ]);
+    if (!audited) {
+      throw new AppError(409, "NOT_AWAITING", "ההרשמה כבר טופלה. רעננו את הרשימה.");
+    }
+    return c.json({ ok: true });
+  })
+
+  /** סטטוס לכל יום בחודש, בכל המחלקות או באחת. בלי סיבות הבקשות. */
+  .get("/calendar", async (c) => {
+    const { db, user: me } = c.var;
+    const query = parse(calendarQuery, c.req.query());
+    const today = todayInIsrael();
+    const month = query.month ?? today.slice(0, 7);
+    const first = `${month}-01`;
+    const last = addDays(`${addMonths(month, 1)}-01`, -1);
+    // לא db.batch: ב-D1 הוא מאחד עמודות עם אותו שם (user.name ו-department.name)
+    const [rows, members] = await Promise.all([
+      db
+        .select({
+          id: request.id,
+          userId: request.userId,
+          userName: user.name,
+          departmentName: department.name,
+          type: request.type,
+          startDate: request.startDate,
+          endDate: request.endDate,
+          fromTime: request.fromTime,
+          toTime: request.toTime,
+          status: request.status,
+          canOpen: sql<number>`(${request.userId} = ${me.id} or ${isManagerOf(sql`${request.departmentId}`, me.id)})`,
+        })
+        .from(request)
+        .innerJoin(user, eq(user.id, request.userId))
+        .innerJoin(department, eq(department.id, request.departmentId))
+        .where(
+          and(
+            query.departmentId
+              ? eq(request.departmentId, query.departmentId)
+              : sql`${request.departmentId} in (select id from department)`,
+            inArray(request.status, ["pending", "approved"]),
+            // בקשה נמשכת עד maxRangeDays, ולכן אפשר לתחום את הסריקה באינדקס
+            gte(request.startDate, addDays(first, -LIMITS.maxRangeDays)),
+            lte(request.startDate, last),
+            gte(request.endDate, first),
+          ),
+        )
+        .orderBy(asc(user.name), asc(request.startDate), asc(request.id)),
+      db
+        .select({ id: user.id, name: user.name })
+        .from(departmentMember)
+        .innerJoin(user, eq(user.id, departmentMember.userId))
+        .where(
+          and(
+            eq(user.banned, false),
+            query.departmentId ? eq(departmentMember.departmentId, query.departmentId) : undefined,
+          ),
+        )
+        .orderBy(asc(user.name), asc(user.id)),
+    ]);
+    return c.json({
+      month,
+      today,
+      entries: rows.map(({ userId, userName, status, canOpen, ...row }) => ({
+        ...row,
+        status: status as CalendarEntry["status"],
+        requester: { id: userId, name: userName },
+        canOpen: Boolean(canOpen),
+      })),
+      members,
+    } satisfies AdminCalendar);
   })
 
   .post("/users/:id/reset-password", async (c) => {

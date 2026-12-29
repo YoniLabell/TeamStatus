@@ -1,12 +1,14 @@
-import { createBrowserRouter } from "react-router";
+import { createBrowserRouter, Navigate } from "react-router";
 import { RequireRole, Root, Shell, UnexpectedError } from "./layout";
 import { AccountPage } from "./pages/account";
 import { DepartmentsPage, UsersPage } from "./pages/admin";
+import { CalendarPage } from "./pages/calendar";
 import { InstallPage } from "./pages/install";
 import { LoginPage, ChangePasswordPage } from "./pages/login";
 import { DashboardPage, ManagedRequestsPage, MembersPage } from "./pages/manage";
 import { NotFoundPage } from "./pages/not-found";
 import { RequestDetailPage } from "./pages/request-detail";
+import { RegisterPage } from "./pages/register";
 import { EditRequestPage, NewRequestPage } from "./pages/request-form";
 import { HomePage, MyRequestsPage } from "./pages/requests";
 
@@ -16,6 +18,8 @@ export const router = createBrowserRouter([
     errorElement: <UnexpectedError />,
     children: [
       { path: "/login", element: <LoginPage /> },
+      { path: "/login/admin", element: <LoginPage admin /> },
+      { path: "/register", element: <RegisterPage /> },
       {
         element: <Shell />,
         children: [
@@ -38,6 +42,8 @@ export const router = createBrowserRouter([
           {
             element: <RequireRole need="admin" />,
             children: [
+              { path: "/admin", element: <Navigate to="/admin/calendar" replace /> },
+              { path: "/admin/calendar", element: <CalendarPage /> },
               { path: "/admin/users", element: <UsersPage /> },
               { path: "/admin/departments", element: <DepartmentsPage /> },
             ],

@@ -1,16 +1,16 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, count, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import type { Me } from "../../shared/api-types";
 import type { Role } from "../../shared/constants";
 import { todayInIsrael } from "../../shared/dates";
-import { department, departmentManager, departmentMember } from "../db/schema";
+import { department, departmentManager, departmentMember, user as userTable } from "../db/schema";
 import type { AppEnv } from "../env";
-import { hasOtherManager } from "../lib/access";
+import { hasOtherManager, isAwaitingApproval } from "../lib/access";
 
 export const meRoutes = new Hono<AppEnv>().get("/", async (c) => {
   const { db, user } = c.var;
   const columns = { id: department.id, name: department.name };
-  const [memberships, managed] = await db.batch([
+  const [memberships, managed, awaiting] = await db.batch([
     db
       .select({
         ...columns,
@@ -25,6 +25,10 @@ export const meRoutes = new Hono<AppEnv>().get("/", async (c) => {
       .innerJoin(department, eq(department.id, departmentManager.departmentId))
       .where(eq(departmentManager.userId, user.id))
       .orderBy(asc(department.name)),
+    db
+      .select({ value: count() })
+      .from(userTable)
+      .where(user.role === "admin" ? isAwaitingApproval : sql`0`),
   ]);
   const own = memberships[0];
   return c.json({
@@ -36,6 +40,7 @@ export const meRoutes = new Hono<AppEnv>().get("/", async (c) => {
     department: own ? { id: own.id, name: own.name } : null,
     managedDepartments: user.role === "employee" ? [] : managed,
     hasApprover: Boolean(own?.hasApprover),
+    pendingRegistrations: awaiting[0]?.value ?? 0,
     today: todayInIsrael(),
   } satisfies Me);
 });

@@ -1,4 +1,12 @@
 import { sql, type SQL } from "drizzle-orm";
+import { user } from "../db/schema";
+
+/**
+ * מי שנרשם בעצמו נשמר כמשתמש חסום עם הסיבה הזו, ולכן כל בדיקות החסימה חלות עליו
+ * עד שמנהל מערכת מאשר אותו.
+ */
+export const AWAITING_APPROVAL = "awaiting_approval";
+export const isAwaitingApproval = sql<number>`(${user.banned} = 1 and ${user.banReason} is ${AWAITING_APPROVAL})`;
 
 /**
  * תנאי SQL: האם המשתמש הוא מנהל פעיל של המחלקה.

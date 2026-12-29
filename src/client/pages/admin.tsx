@@ -19,16 +19,22 @@ import {
 import { PlusIcon } from "../icons";
 import { queryClient, useCurrentUser } from "../session";
 
-function AdminTabs() {
+export function AdminTabs() {
+  const { pendingRegistrations } = useCurrentUser();
   return (
     <nav className="tabs" aria-label="מסכי מערכת">
-      <NavLink to="/admin/users">משתמשים</NavLink>
+      <NavLink to="/admin/calendar">לוח שנה</NavLink>
+      <NavLink to="/admin/users">
+        <span>
+          משתמשים{pendingRegistrations > 0 && <span className="badge">{pendingRegistrations}</span>}
+        </span>
+      </NavLink>
       <NavLink to="/admin/departments">מחלקות</NavLink>
     </nav>
   );
 }
 
-const useDepartments = () =>
+export const useDepartments = () =>
   useQuery({
     queryKey: ["admin", "departments"],
     queryFn: () => api<{ items: AdminDepartment[] }>("/admin/departments"),
@@ -99,11 +105,12 @@ function UserDialog({
   const me = useCurrentUser();
   const toast = useToast();
   const self = user?.id === me.id;
+  const approving = user?.awaitingApproval ?? false;
   const [name, setName] = useState(user?.name ?? "");
   const [email, setEmail] = useState(user?.email ?? "");
   const [role, setRole] = useState<Role>(user?.role ?? "employee");
   const [departmentId, setDepartmentId] = useState(user?.department?.id ?? "");
-  const [active, setActive] = useState(user?.active ?? true);
+  const [active, setActive] = useState(approving || (user?.active ?? true));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const formRef = useFocusFirstError(errors);
 
@@ -123,7 +130,7 @@ function UserDialog({
       void refreshAll();
       if (created) onCredentials({ ...created.user, password: created.temporaryPassword });
       else {
-        toast("המשתמש עודכן");
+        toast(approving ? "ההרשמה אושרה. עכשיו אפשר להיכנס לאתר." : "המשתמש עודכן");
         onClose();
       }
     },
@@ -137,10 +144,18 @@ function UserDialog({
       onCredentials({ name: user!.name, email: user!.email, password: temporaryPassword });
     },
   });
-  const busy = save.isPending || reset.isPending;
+  const reject = useMutation({
+    mutationFn: () => api(`/admin/users/${user!.id}/reject-registration`, { method: "POST" }),
+    onSuccess: () => {
+      void refreshAll();
+      toast("ההרשמה נדחתה והפרטים נמחקו");
+      onClose();
+    },
+  });
+  const busy = save.isPending || reset.isPending || reject.isPending;
 
   return (
-    <Dialog title={user ? "עריכת משתמש" : "משתמש חדש"} onClose={() => !busy && onClose()}>
+    <Dialog title={approving ? "אישור הרשמה" : user ? "עריכת משתמש" : "משתמש חדש"} onClose={() => !busy && onClose()}>
       <form
         ref={formRef}
         className="form"
@@ -193,7 +208,7 @@ function UserDialog({
         <Field
           label={role === "employee" ? "מחלקה" : "מחלקה (לא חובה)"}
           error={errors.departmentId}
-          hint={user ? "במעבר מחלקה, בקשות ממתינות עוברות למנהל החדש" : "המחלקה שאליה המשתמש מגיש בקשות"}
+          hint={user && !approving ? "במעבר מחלקה, בקשות ממתינות עוברות למנהל החדש" : "המחלקה שאליה המשתמש מגיש בקשות"}
         >
           {(props) => (
             <select {...props} value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
@@ -208,7 +223,7 @@ function UserDialog({
             </select>
           )}
         </Field>
-        {user && !self && (
+        {user && !self && !approving && (
           <label className="checkbox">
             <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
             <span>
@@ -217,16 +232,26 @@ function UserDialog({
             </span>
           </label>
         )}
-        <FormError error={save.error ?? reset.error} />
+        <FormError error={save.error ?? reset.error ?? reject.error} />
         <div className="button-pair">
           <SubmitButton type="submit" pending={save.isPending} disabled={busy}>
-            {user ? "שמירה" : "יצירת משתמש"}
+            {approving ? "אישור" : user ? "שמירה" : "יצירת משתמש"}
           </SubmitButton>
           <button type="button" className="button secondary" onClick={onClose} disabled={busy}>
             סגירה
           </button>
         </div>
-        {user && !self && (
+        {approving && (
+          <button
+            type="button"
+            className="button danger-outline"
+            onClick={() => reject.mutate()}
+            disabled={busy}
+          >
+            דחיית ההרשמה ומחיקת הפרטים
+          </button>
+        )}
+        {user && !self && !approving && (
           <button type="button" className="button text" onClick={() => reset.mutate()} disabled={busy}>
             הנפקת סיסמה זמנית חדשה
           </button>
@@ -267,7 +292,7 @@ export function UsersPage() {
         משתמשים
       </PageTitle>
       <AdminTabs />
-      {noDepartments && <p className="notice">כדי להוסיף עובדים, יש ליצור קודם מחלקה במסך המחלקות.</p>}
+      {noDepartments && <p className="notice">כדי שעובדים יוכלו להירשם למחלקה, יש ליצור אותה קודם במסך המחלקות.</p>}
       <Field label="חיפוש לפי שם או מייל">
         {(props) => (
           <input
@@ -297,7 +322,8 @@ export function UsersPage() {
                 </span>
                 <span className="tags">
                   <span className="tag">{ROLE_LABELS[u.role]}</span>
-                  {!u.active && <span className="tag tag-off">מושבת/ת</span>}
+                  {u.awaitingApproval && <span className="tag tag-waiting">ממתין/ה לאישור</span>}
+                  {!u.active && !u.awaitingApproval && <span className="tag tag-off">מושבת/ת</span>}
                   {u.active && u.mustChangePassword && <span className="tag">טרם נבחרה סיסמה</span>}
                 </span>
                 <span className="muted">מחלקה: {u.department?.name ?? "ללא"}</span>
@@ -307,12 +333,12 @@ export function UsersPage() {
               </div>
               <button
                 type="button"
-                className="button secondary compact"
+                className={`button compact ${u.awaitingApproval ? "" : "secondary"}`}
                 onClick={() => setEditing(u)}
                 disabled={!departments.data}
-                aria-label={`עריכה: ${u.name}`}
+                aria-label={`${u.awaitingApproval ? "אישור הרשמה" : "עריכה"}: ${u.name}`}
               >
-                עריכה
+                {u.awaitingApproval ? "לאישור" : "עריכה"}
               </button>
             </li>
           ))}

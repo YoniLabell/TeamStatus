@@ -1,6 +1,6 @@
 import { Link, Navigate, NavLink, Outlet, ScrollRestoration, useLocation } from "react-router";
 import { LoadError, Loading, PageTitle } from "./components";
-import { HomeIcon, InboxIcon, ListIcon, OfflineIcon, PersonIcon, UsersIcon } from "./icons";
+import { CalendarIcon, HomeIcon, InboxIcon, ListIcon, OfflineIcon, PersonIcon } from "./icons";
 import { useOnline } from "./install";
 import { ChangePasswordPage } from "./pages/login";
 import { isManager, useCurrentUser, useMe } from "./session";
@@ -47,7 +47,15 @@ export function Shell() {
     { to: "/", label: "בית", Icon: HomeIcon, end: true },
     { to: "/requests", label: "הבקשות שלי", Icon: ListIcon },
     ...(isManager(me) ? [{ to: "/manage", label: "ניהול", Icon: InboxIcon }] : []),
-    ...(me.role === "admin" ? [{ to: "/admin/users", match: "/admin", label: "מערכת", Icon: UsersIcon }] : []),
+    ...(me.role === "admin" ? [
+          {
+            to: "/admin/calendar",
+            match: "/admin",
+            label: "מערכת",
+            Icon: CalendarIcon,
+            badge: me.pendingRegistrations,
+          },
+        ] : []),
     { to: "/account", label: "החשבון שלי", Icon: PersonIcon },
   ];
   return (
@@ -62,7 +70,7 @@ export function Shell() {
         </Link>
       </header>
       <nav className="app-nav" aria-label="ניווט ראשי">
-        {items.map(({ to, label, Icon, end, match }: NavItem) => (
+        {items.map(({ to, label, Icon, end, match, badge }: NavItem) => (
           <NavLink
             key={to}
             to={to}
@@ -72,7 +80,15 @@ export function Shell() {
             }
           >
             <Icon size={22} />
-            <span>{label}</span>
+            <span>
+              {label}
+              {badge ? (
+                <span className="badge">
+                  {badge}
+                  <span className="visually-hidden"> ממתינים לאישור</span>
+                </span>
+              ) : null}
+            </span>
           </NavLink>
         ))}
       </nav>
@@ -89,6 +105,7 @@ interface NavItem {
   Icon: typeof HomeIcon;
   end?: boolean;
   match?: string;
+  badge?: number;
 }
 
 /** נוחות בלבד. ההרשאה עצמה נאכפת בשרת בכל קריאה. */

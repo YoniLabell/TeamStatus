@@ -4,6 +4,7 @@ import type { ManagerDashboard, Member } from "../../shared/api-types";
 import { todayInIsrael } from "../../shared/dates";
 import { department, departmentManager, departmentMember, request, user } from "../db/schema";
 import type { AppEnv } from "../env";
+import { isAwaitingApproval } from "../lib/access";
 import { parse } from "../lib/errors";
 import { requireRole } from "../lib/middleware";
 import { listQuery, listRequests } from "../lib/requests";
@@ -66,7 +67,7 @@ export const managerRoutes = new Hono<AppEnv>()
       .from(departmentMember)
       .innerJoin(user, eq(user.id, departmentMember.userId))
       .innerJoin(department, eq(department.id, departmentMember.departmentId))
-      .where(managed(department.id, c.var.user.id))
+      .where(and(managed(department.id, c.var.user.id), sql`not ${isAwaitingApproval}`))
       .orderBy(asc(department.name), asc(user.name), asc(user.id))
       .limit(500);
     const items: Member[] = rows.map(({ banned, departmentId, departmentName, ...row }) => ({

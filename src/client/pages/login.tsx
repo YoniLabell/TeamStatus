@@ -1,12 +1,13 @@
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { Navigate, useNavigate, useSearchParams } from "react-router";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { LIMITS } from "../../shared/constants";
 import { api, fieldErrors } from "../api";
 import { Field, FormError, Loading, PageTitle, SubmitButton, useFocusFirstError, useToast } from "../components";
 import { clearSession, queryClient, safeNext, useMe } from "../session";
 
-export function LoginPage() {
+/** כניסת מנהל מובילה ישר ללוח השנה. ההרשאה עצמה נבדקת בשרת, ולא לפי הדף שדרכו נכנסו. */
+export function LoginPage({ admin = false }: { admin?: boolean }) {
   const me = useMe();
   const [params] = useSearchParams();
   const [email, setEmail] = useState("");
@@ -17,11 +18,11 @@ export function LoginPage() {
   });
 
   if (me.isPending) return <Loading />;
-  if (me.data) return <Navigate to={safeNext(params.get("next"))} replace />;
+  if (me.data) return <Navigate to={admin ? "/admin/calendar" : safeNext(params.get("next"))} replace />;
   return (
     <main className="narrow login">
       <img src="/favicon.svg" alt="" width="64" height="64" />
-      <PageTitle>כניסה</PageTitle>
+      <PageTitle>{admin ? "כניסת מנהל מערכת" : "כניסה"}</PageTitle>
       <form
         className="card form"
         onSubmit={(event) => {
@@ -61,7 +62,21 @@ export function LoginPage() {
           כניסה
         </SubmitButton>
       </form>
-      <p className="muted center">אין לך חשבון או שכחת סיסמה? מנהל המערכת יכול להנפיק סיסמה חדשה.</p>
+      {admin ? (
+        <Link to="/login" className="button secondary">
+          לכניסת עובדים
+        </Link>
+      ) : (
+        <>
+          <Link to="/register" className="button secondary">
+            הרשמה לעובדים חדשים
+          </Link>
+          <Link to="/login/admin" className="button text">
+            כניסת מנהל מערכת
+          </Link>
+          <p className="muted center">שכחת סיסמה? מנהל המערכת יכול להנפיק סיסמה זמנית.</p>
+        </>
+      )}
     </main>
   );
 }

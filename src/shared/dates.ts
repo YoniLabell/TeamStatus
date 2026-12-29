@@ -66,3 +66,33 @@ const timestampFormat = new Intl.DateTimeFormat("he-IL", {
 export function formatTimestamp(iso: string): string {
   return timestampFormat.format(new Date(iso));
 }
+
+/* ---------- חודשים, בתבנית "YYYY-MM" ---------- */
+
+export const isValidMonth = (value: string) => isValidDate(`${value}-01`);
+
+export function addMonths(month: string, count: number): string {
+  const date = new Date(`${month}-01T00:00:00Z`);
+  date.setUTCMonth(date.getUTCMonth() + count);
+  return date.toISOString().slice(0, 7);
+}
+
+/** כל התאריכים בחודש, לפי הסדר */
+export function monthDays(month: string): string[] {
+  const last = Number(addDays(`${addMonths(month, 1)}-01`, -1).slice(8));
+  return Array.from({ length: last }, (_, i) => `${month}-${String(i + 1).padStart(2, "0")}`);
+}
+
+/** 0 = יום ראשון */
+export const weekday = (value: string) => new Date(`${value}T00:00:00Z`).getUTCDay();
+
+const monthFormat = new Intl.DateTimeFormat("he-IL", { timeZone: "UTC", month: "long", year: "numeric" });
+export const formatMonth = (month: string) => monthFormat.format(new Date(`${month}-01T00:00:00Z`));
+
+const longDayFormat = new Intl.DateTimeFormat("he-IL", {
+  timeZone: "UTC",
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+});
+export const formatLongDate = (value: string) => longDayFormat.format(new Date(`${value}T00:00:00Z`));

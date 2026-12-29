@@ -68,7 +68,7 @@ describe("כניסה ו-session", () => {
     expect((await client.call("GET", "/me")).status).toBe(200);
   });
 
-  it("אין הרשמה ציבורית, ונתיבי Better Auth המובנים אינם נגישים", async () => {
+  it("נתיבי Better Auth המובנים, כולל ההרשמה שלו, אינם נגישים", async () => {
     const signUp = { email: "new@example.test", password: PASSWORD, name: "x" };
     expect([401, 404]).toContain((await new Client().call("POST", "/auth/sign-up/email", signUp)).status);
     for (const path of ["/auth/admin/create-user", "/auth/admin/set-role", "/auth/admin/impersonate-user", "/auth/update-user"]) {
@@ -216,7 +216,7 @@ describe("ניהול משתמשים ומחלקות", () => {
   it("תשובות הניהול אינן כוללות שדות הזדהות", async () => {
     const list = await admin.call("GET", "/admin/users");
     expect(Object.keys(list.body.items[0]).sort()).toEqual(
-      ["active", "department", "email", "id", "managedDepartments", "mustChangePassword", "name", "role"],
+      ["active", "awaitingApproval", "department", "email", "id", "managedDepartments", "mustChangePassword", "name", "role"],
     );
   });
 });

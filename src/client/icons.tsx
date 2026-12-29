@@ -37,6 +37,12 @@ export const PersonIcon = icon(
     <path d="M4 21a8 8 0 0 1 16 0" />
   </>,
 );
+export const CalendarIcon = icon(
+  <>
+    <rect x="3" y="5" width="18" height="16" rx="2" />
+    <path d="M3 10h18M8 3v4M16 3v4" />
+  </>,
+);
 export const PlusIcon = icon(<path d="M12 5v14M5 12h14" />);
 export const ClockIcon = icon(
   <>
