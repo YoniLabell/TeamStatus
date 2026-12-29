@@ -11,8 +11,6 @@ export interface Me {
   role: Role;
   mustChangePassword: boolean;
   department: { id: string; name: string } | null;
-  /** האם יש מישהו אחר שיכול להחליט בבקשות של המשתמש */
-  hasApprover: boolean;
   /** הרשמות שממתינות לאישור. למנהל מערכת בלבד, אחרת 0 */
   pendingRegistrations: number;
   today: string;

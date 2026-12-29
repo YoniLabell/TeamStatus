@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { AdminCalendar } from "../../src/shared/api-types";
 import { addMonths } from "../../src/shared/dates";
 import { usernameToEmail } from "../../src/shared/username";
-import { auditActions, Client, inDays, login, makeDepartment, makeUser, PASSWORD, submit, today } from "./helpers";
+import { awayFromMinuteEnd, auditActions, Client, inDays, login, makeDepartment, makeUser, PASSWORD, submit, today } from "./helpers";
 
 let admin: Client;
 let dep: string;
@@ -107,7 +107,8 @@ describe("הרשמה עצמית", () => {
     expect(statuses).toEqual([201, 400]);
   });
 
-  it("הגבלת קצב לפי IP", async () => {
+  it("הגבלת קצב לפי IP", { timeout: 20_000 }, async () => {
+    await awayFromMinuteEnd();
     const client = new Client();
     const statuses: number[] = [];
     for (let i = 0; i < 12; i++) statuses.push((await client.call("POST", "/auth/register", form({ departmentId: "x" }))).status);
@@ -175,11 +176,11 @@ describe("היסטוריית בקשות", () => {
       makeUser("עמית", "employee", { memberOf: dep }).then(login),
     ]);
     // ישירות למסד, כי אי אפשר להגיש כל כך רחוק אחורה
-    const insert = (type: string, start: string, end: string, status: string, from: string | null = null) =>
+    const insert = (type: string, start: string, end: string, status: string, from: string | null = null, userId = user.id, departmentId = dep) =>
       env.DB.prepare(
         `insert into request (id, user_id, department_id, type, start_date, end_date, from_time, reason, status, client_key,
           decided_by, decided_at, created_at, updated_at) values (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'x', ?8, ?1, ?9, ?10, 1, 1)`,
-      ).bind(crypto.randomUUID(), user.id, dep, type, start, end, from, status,
+      ).bind(crypto.randomUUID(), userId, departmentId, type, start, end, from, status,
         ...(status === "approved" ? [adminId, 1] : [null, null])).run();
     const adminId = (await admin.call("GET", "/me")).body.id as string;
     await insert("vacation", "2020-12-30", "2021-01-02", "approved");
@@ -203,5 +204,13 @@ describe("היסטוריית בקשות", () => {
     expect((await stranger.call("GET", `/manager/members/${user.id}/summary?year=2021`)).status).toBe(403);
     expect((await client.call("GET", `/manager/members/${user.id}`)).status).toBe(403);
     expect((await client.call("GET", "/requests/summary?year=abc")).status).toBe(400);
+
+    // הסיכום הכולל מאחד עובדים, ופתוח למנהל מערכת בלבד
+    const second = await makeUser("נוסף", "employee", { memberOf: other });
+    await insert("sick", "2021-08-01", "2021-08-01", "cancelled", null, second.id, other);
+    expect((await admin.call("GET", "/manager/summary?year=2021")).body.rows).toEqual([
+      expected[0], { type: "sick", status: "cancelled", count: 2, days: 3 }, expected[2],
+    ]);
+    expect((await client.call("GET", "/manager/summary?year=2021")).status).toBe(403);
   });
 });

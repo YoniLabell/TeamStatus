@@ -117,3 +117,19 @@ export const auditActions = async (entityId: string) =>
       .bind(entityId)
       .all<{ action: string }>()
   ).results.map((r) => r.action);
+
+/** מי שהגיש בקשה כעובד ואחר כך מונה למנהל מערכת. רק כך יש למנהל בקשה משלו. */
+export async function promotedWithRequest(departmentId: string, overrides: Record<string, unknown> = {}) {
+  const user = await makeUser("קודם", "employee", { memberOf: departmentId });
+  const client = await login(user);
+  const { id } = await submit(client, overrides);
+  await env.DB.prepare("update user set role = 'admin' where id = ?").bind(user.id).run();
+  const { body } = await client.call<RequestDetail>("GET", `/requests/${id}`);
+  return { client, request: body };
+}
+
+/** מונה הניסיונות מתאפס במעבר דקה. מי שסופר ניסיונות לא מתחיל רגע לפניו. */
+export async function awayFromMinuteEnd() {
+  const left = 60_000 - (Date.now() % 60_000);
+  if (left < 8_000) await new Promise((resolve) => setTimeout(resolve, left + 50));
+}

@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link, NavLink } from "react-router";
+import { Link, NavLink, useSearchParams } from "react-router";
 import type { ManagerDashboard, Member, RequestSummary } from "../../shared/api-types";
 import { TYPE_LABELS } from "../../shared/constants";
 import { formatDate } from "../../shared/dates";
 import { api } from "../api";
 import { Empty, Field, LoadError, Loading, PageTitle, RequestCard, StatusBadge } from "../components";
 import { ForwardIcon, RefreshIcon } from "../icons";
+import { YearSummaryCard } from "./history";
 import { FilteredRequests } from "./requests";
 
 function ManageTabs() {
@@ -14,7 +15,7 @@ function ManageTabs() {
       <NavLink to="/manage" end>
         לטיפול
       </NavLink>
-      <NavLink to="/manage/requests">כל הבקשות</NavLink>
+      <NavLink to="/manage/requests">היסטוריה</NavLink>
       <NavLink to="/manage/members">אנשי הצוות</NavLink>
     </nav>
   );
@@ -116,10 +117,16 @@ const useMembers = () =>
 
 export function ManagedRequestsPage() {
   const members = useMembers();
+  const [params] = useSearchParams();
+  const userId = params.get("userId");
   return (
     <>
-      <PageTitle>בקשות הצוות</PageTitle>
+      <PageTitle>היסטוריית בקשות</PageTitle>
       <ManageTabs />
+      {/* הסיכום עוקב אחרי סינון העובד שברשימה */}
+      <YearSummaryCard
+        endpoint={userId ? `/manager/members/${encodeURIComponent(userId)}/summary` : "/manager/summary"}
+      />
       <FilteredRequests
         endpoint="/manager/requests"
         showRequester

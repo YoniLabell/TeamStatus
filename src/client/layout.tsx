@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link, Navigate, NavLink, Outlet, ScrollRestoration, useLocation } from "react-router";
 import { LoadError, Loading, PageTitle } from "./components";
 import { CalendarIcon, HomeIcon, InboxIcon, ListIcon, MoonIcon, OfflineIcon, PersonIcon, SunIcon } from "./icons";
@@ -59,10 +60,10 @@ export function Shell() {
   }
 
   const items = [
-    { to: "/", label: "בית", Icon: HomeIcon, end: true },
-    { to: "/requests", label: "הבקשות שלי", Icon: ListIcon },
-    ...(isAdmin(me) ? [{ to: "/manage", label: "ניהול", Icon: InboxIcon }] : []),
-    ...(isAdmin(me) ? [
+    ...(isAdmin(me)
+      ? [
+          { to: "/manage", end: true, match: "/manage/members", label: "ניהול", Icon: InboxIcon },
+          { to: "/manage/requests", label: "היסטוריה", Icon: ListIcon },
           {
             to: "/admin/calendar",
             match: "/admin",
@@ -70,7 +71,11 @@ export function Shell() {
             Icon: CalendarIcon,
             badge: me.pendingRegistrations,
           },
-        ] : []),
+        ]
+      : [
+          { to: "/", label: "בית", Icon: HomeIcon, end: true },
+          { to: "/requests", label: "הבקשות שלי", Icon: ListIcon },
+        ]),
     { to: "/account", label: "החשבון שלי", Icon: PersonIcon },
   ];
   return (
@@ -122,6 +127,11 @@ interface NavItem {
   end?: boolean;
   match?: string;
   badge?: number;
+}
+
+/** מנהל מערכת אינו מגיש בקשות, ולכן מסכי העובד מפנים אותו למסכי הניהול */
+export function EmployeeOnly({ adminTo, children }: { adminTo: string; children: ReactNode }) {
+  return isAdmin(useCurrentUser()) ? <Navigate to={adminTo} replace /> : children;
 }
 
 /** נוחות בלבד. ההרשאה עצמה נאכפת בשרת בכל קריאה. */

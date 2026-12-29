@@ -1,7 +1,7 @@
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
 import { getPasswordHasher } from "../../src/worker/password-hasher";
-import { auditActions, Client, login, makeDepartment, makeUser, ORIGIN, PASSWORD, submit } from "./helpers";
+import { awayFromMinuteEnd, auditActions, Client, login, makeDepartment, makeUser, ORIGIN, PASSWORD, submit } from "./helpers";
 
 let admin: Client;
 let adminUser: { id: string; email: string };
@@ -36,7 +36,8 @@ describe("כניסה ו-session", () => {
     expect(missing).toMatchObject({ status: 401, body: wrong.body });
   });
 
-  it("הגבלת ניסיונות לפי IP, גם כשמתחלפים חשבונות", async () => {
+  it("הגבלת ניסיונות לפי IP, גם כשמתחלפים חשבונות", { timeout: 20_000 }, async () => {
+    await awayFromMinuteEnd();
     const attacker = new Client();
     const statuses: number[] = [];
     for (let i = 0; i < 22; i++) statuses.push((await attacker.signIn(`ip${i}@example.test`, "guess")).status);
@@ -44,7 +45,8 @@ describe("כניסה ו-session", () => {
     expect(statuses.slice(20)).toEqual([429, 429]);
   });
 
-  it("הגבלת ניסיונות לפי חשבון, גם כשמתחלפות כתובות IP", async () => {
+  it("הגבלת ניסיונות לפי חשבון, גם כשמתחלפות כתובות IP", { timeout: 20_000 }, async () => {
+    await awayFromMinuteEnd();
     const user = await makeUser("יעד", "employee");
     const statuses: number[] = [];
     for (let i = 0; i < 12; i++) statuses.push((await new Client().signIn(user.email, "guess")).status);

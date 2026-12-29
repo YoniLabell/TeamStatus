@@ -1,5 +1,5 @@
 import { createBrowserRouter, Navigate } from "react-router";
-import { RequireAdmin, Root, Shell, UnexpectedError } from "./layout";
+import { EmployeeOnly, RequireAdmin, Root, Shell, UnexpectedError } from "./layout";
 import { AccountPage } from "./pages/account";
 import { DepartmentsPage, UsersPage } from "./pages/admin";
 import { CalendarPage } from "./pages/calendar";
@@ -24,9 +24,9 @@ export const router = createBrowserRouter([
       {
         element: <Shell />,
         children: [
-          { path: "/", element: <HomePage /> },
-          { path: "/requests", element: <MyRequestsPage /> },
-          { path: "/requests/new", element: <NewRequestPage /> },
+          { path: "/", element: <EmployeeOnly adminTo="/manage"><HomePage /></EmployeeOnly> },
+          { path: "/requests", element: <EmployeeOnly adminTo="/manage/requests"><MyRequestsPage /></EmployeeOnly> },
+          { path: "/requests/new", element: <EmployeeOnly adminTo="/manage"><NewRequestPage /></EmployeeOnly> },
           { path: "/requests/:id", element: <RequestDetailPage /> },
           { path: "/requests/:id/edit", element: <EditRequestPage /> },
           { path: "/account", element: <AccountPage /> },

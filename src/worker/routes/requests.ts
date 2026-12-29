@@ -1,8 +1,9 @@
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
+import { toRole } from "../../shared/constants";
 import { request } from "../db/schema";
 import type { AppEnv } from "../env";
-import { parse } from "../lib/errors";
+import { AppError, parse } from "../lib/errors";
 import {
   cancelBody,
   cancelRequest,
@@ -25,7 +26,11 @@ export const requestRoutes = new Hono<AppEnv>()
     const query = parse(listQuery, c.req.query());
     return c.json(await listRequests(c.var.db, eq(request.userId, c.var.user.id), query));
   })
+  /** מנהל מערכת מאשר בקשות ואינו מגיש. בקשות שהגיש לפני שמונה נשארות, ואפשר לבטל אותן. */
   .post("/", async (c) => {
+    if (toRole(c.var.user.role) === "admin") {
+      throw new AppError(403, "ADMIN_CANNOT_REQUEST", "מנהל מערכת לא מגיש בקשות");
+    }
     const body = parse(createBody, await c.req.json());
     const { id, created } = await createRequest(c.var.db, c.var.user.id, body);
     return c.json(await getRequestDetail(c.var.db, id, c.var.user.id), created ? 201 : 200);

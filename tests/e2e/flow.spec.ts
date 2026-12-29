@@ -58,7 +58,7 @@ test("שני מנהלים: השני מקבל הודעה ורואה את ההחל
     const page = await (await browser.newContext({ ...info.project.use, baseURL })).newPage();
     await page.goto("/login");
     await signIn(page, user);
-    await expect(page.getByRole("heading", { name: /^שלום/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /^(שלום|ניהול בקשות)/ })).toBeVisible();
     return page;
   };
   const employee = await open("yossi");
@@ -192,7 +192,7 @@ test("לוח שנה: סטטוס לכל יום, מעבר חודש, וחסימה �
   await expect(yossi).toContainText("אושר");
   await expect(page.locator(".day-entry", { hasText: "ראנה חדאד" })).toContainText("ממתין לאישור");
   await page.getByText("בלי בקשה ביום הזה").click();
-  await expect(page.locator(".day-rest")).toContainText("דנה כהן");
+  await expect(page.locator(".day-rest")).toContainText("גיל מזרחי");
   await page.getByLabel("מחלקה").selectOption({ label: "שטח" });
   await expect(yossi).toHaveCount(0);
 
@@ -227,18 +227,26 @@ test("כל המסכים: RTL, ללא גלילה אופקית ב-320px, נגיש�
   await expect(page.locator("html")).toHaveAttribute("lang", "he");
   await signIn(page, "noa");
   await expect(page.getByRole("heading", { name: "שלום, נועה ישראלי" })).toBeVisible();
+  await check("/", /^שלום/);
   await check("/requests", "הבקשות שלי");
+  await check("/requests/new", "בקשה חדשה");
   await check("/manage", "אין הרשאה");
   await check("/admin/users", "אין הרשאה");
   await signOut(page);
   await signIn(page, "dana");
-  await expect(page.getByRole("heading", { name: "שלום, דנה כהן" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "ניהול בקשות" })).toBeVisible();
 
-  await check("/", /^שלום/);
-  await check("/requests", "הבקשות שלי");
-  await check("/requests/new", "בקשה חדשה");
+  // למנהל מערכת אין מסכי הגשה
+  await check("/", "ניהול בקשות");
+  await check("/requests/new", "ניהול בקשות");
+  await check("/requests", "היסטוריית בקשות");
+  await expect(page.getByRole("link", { name: /בקשה חדשה|הבקשות שלי/ })).toHaveCount(0);
   await check("/manage", "ניהול בקשות");
-  await check("/manage/requests?status=approved", "בקשות הצוות");
+  await page.goto("/");
+  await page.getByRole("navigation", { name: "ניווט ראשי" }).getByRole("link", { name: "היסטוריה" }).click();
+  await expect(page.locator(".summary-counts")).toBeVisible();
+  await expect(page.locator(".request-card").first()).toBeVisible();
+  await check("/manage/requests?status=approved", "היסטוריית בקשות");
   await check("/manage/members", "אנשי הצוות");
   await page.getByRole("link", { name: /נועה ישראלי/ }).click();
   await expect(page.getByRole("heading", { name: "היסטוריית בקשות: נועה ישראלי" })).toBeVisible();
@@ -255,17 +263,17 @@ test("כל המסכים: RTL, ללא גלילה אופקית ב-320px, נגיש�
 
   await signOut(page);
   await signIn(page, "admin");
-  await expect(page.getByRole("heading", { name: /^שלום/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "ניהול בקשות" })).toBeVisible();
   await check("/admin/calendar", "לוח שנה");
   await check("/admin/users", "משתמשים");
   await check("/admin/departments", "מחלקות");
   await check("/manage", "ניהול בקשות");
-  await expect(page.locator(".request-card", { hasText: "דנה כהן" }).first()).toBeVisible();
+  await expect(page.locator(".request-card", { hasText: "גיל מזרחי" }).first()).toBeVisible();
 
   await page.getByRole("button", { name: "מעבר למצב כהה" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   for (const [path, heading] of [
-    ["/account", "החשבון שלי"], ["/requests", "הבקשות שלי"], ["/manage", "ניהול בקשות"], ["/manage/members", "אנשי הצוות"],
+    ["/account", "החשבון שלי"], ["/manage/requests", "היסטוריית בקשות"], ["/manage", "ניהול בקשות"], ["/manage/members", "אנשי הצוות"],
     ["/admin/calendar", "לוח שנה"], ["/admin/users", "משתמשים"], ["/install", "הוספה למסך הבית"],
   ] as const) await check(path, heading);
   await page.goto("/account");

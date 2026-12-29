@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { beforeAll, describe, expect, it } from "vitest";
-import { auditActions, Client, inDays, login, makeDepartment, makeUser, submit, today, vacation } from "./helpers";
+import { auditActions, Client, inDays, login, makeDepartment, makeUser, promotedWithRequest, submit, today, vacation } from "./helpers";
 
 let depA: string, depB: string;
 let employee: Client, coworker: Client, manager: Client, manager2: Client, formerManager: Client, admin: Client;
@@ -132,11 +132,17 @@ describe("הפרדת מידע", () => {
     expect((await admin.call("GET", "/manager/dashboard")).body.pendingTotal).toBeGreaterThan(0);
     expect((await decide(admin, r, "approved")).body).toMatchObject({ status: "approved", decision: { byName: "אדמין" } });
 
-    const both = await login(await makeUser("גם וגם", "admin", { memberOf: depA }));
-    const own = await submit(both, { startDate: inDays(33), endDate: inDays(33) });
+    // בקשה מהתקופה שבה המנהל היה עובד
+    const { client: promoted, request: own } = await promotedWithRequest(depA, { startDate: inDays(33), endDate: inDays(33) });
     expect(own.canDecide).toBe(false);
-    expect((await decide(both, own, "approved")).body.error.code).toBe("SELF_DECISION");
+    expect((await decide(promoted, own, "approved")).body.error.code).toBe("SELF_DECISION");
     expect((await decide(admin, own, "approved")).status).toBe(200);
+  });
+
+  it("מנהל מערכת אינו יכול להגיש בקשה, גם אם הוא משויך למחלקה", async () => {
+    const r = await manager.call("POST", "/requests", vacation({ startDate: inDays(35), endDate: inDays(35) }));
+    expect(r).toMatchObject({ status: 403, body: { error: { code: "ADMIN_CANNOT_REQUEST" } } });
+    expect((await manager.call("GET", "/requests")).body.items).toEqual([]);
   });
 
   it("עובד חסום ממסכי הניהול ב-API", async () => {
@@ -162,17 +168,17 @@ describe("הפרדת מידע", () => {
 
 describe("אישור עצמי", () => {
   it("מנהל אינו מחליט בבקשה של עצמו; מנהל אחר כן", async () => {
-    const r = await submit(manager, { startDate: inDays(5), endDate: inDays(6) });
+    const { client: promoted, request: r } = await promotedWithRequest(depA, { startDate: inDays(5), endDate: inDays(6) });
     expect(r.canDecide).toBe(false);
-    const self = await decide(manager, r, "approved");
+    const self = await decide(promoted, r, "approved");
     expect(self).toMatchObject({ status: 403, body: { error: { code: "SELF_DECISION" } } });
-    const dashboard = await manager.call("GET", "/manager/dashboard");
+    const dashboard = await promoted.call("GET", "/manager/dashboard");
     expect(dashboard.body.pending.some((p: any) => p.id === r.id)).toBe(false);
     expect((await decide(manager2, r, "approved")).status).toBe(200);
   });
 
   it("גם המסד עצמו חוסם אישור עצמי", async () => {
-    const r = await submit(manager, { startDate: inDays(8), endDate: inDays(8) });
+    const r = await submit(employee, { startDate: inDays(8), endDate: inDays(8) });
     await expect(
       env.DB.prepare("update request set status='approved', decided_by=user_id, decided_at=1 where id=?").bind(r.id).run(),
     ).rejects.toThrow(/CHECK/);

@@ -23,8 +23,9 @@ const day = (offset) =>
 const departments = { support: randomUUID(), field: randomUUID() };
 const users = {
   admin: { name: "אדמין לדוגמה", role: "admin" },
-  dana: { name: "דנה כהן", role: "admin", member: "support" },
-  amir: { name: "אמיר לוי", role: "admin", member: "field" },
+  gil: { name: "גיל מזרחי", role: "employee", member: "support" },
+  dana: { name: "דנה כהן", role: "admin" },
+  amir: { name: "אמיר לוי", role: "admin" },
   noa: { name: "נועה ישראלי", role: "employee", member: "support" },
   yossi: { name: "יוסי מזרחי", role: "employee", member: "support" },
   rana: { name: "ראנה חדאד", role: "employee", member: "field" },
@@ -61,19 +62,19 @@ const addRequest = (user, type, start, end, { from = null, to = null, reason = "
       VALUES ('${randomUUID()}', '${by.id}', 'request', '${id}', '${decision}', ${quote(JSON.stringify({ note }))}, ${now});`);
   }
 };
-const { noa, yossi, rana, dana, amir } = users;
+const { noa, yossi, rana, gil, dana, amir } = users;
 addRequest(noa, "late", 0, 0, { to: "10:30", reason: "תור לרופא שיניים" });
 addRequest(yossi, "vacation", -1, 2, { reason: "חופשה משפחתית", decision: "approved", by: dana, note: "חופשה נעימה" });
 addRequest(noa, "vacation", 14, 18, { reason: "טיול", decision: "rejected", by: dana, note: "אין כיסוי בשבוע הזה, נסי שבוע אחרי" });
 addRequest(yossi, "early_leave", 3, 3, { from: "14:00", reason: "אסיפת הורים" });
 addRequest(rana, "sick", 0, 1);
-addRequest(dana, "vacation", 7, 8, { reason: "סידורים" });
+addRequest(gil, "vacation", 7, 8, { reason: "סידורים" });
 addRequest(rana, "absence", 5, 5, { from: "09:00", to: "12:00", reason: "בדיקת רכב", decision: "approved", by: amir });
 
 executeSql(sql.join("\n"), target);
 console.log(`
 ✔ נוספו נתוני דוגמה למסד המקומי. הסיסמה של כולם: ${PASSWORD}
   admin   מנהל מערכת
-  dana    מנהלת מערכת, ממחלקת תמיכה
-  amir    מנהל מערכת, ממחלקת שטח
-  noa, yossi, rana   עובדים`);
+  dana    מנהלת מערכת
+  amir    מנהל מערכת
+  noa, yossi, rana, gil   עובדים`);

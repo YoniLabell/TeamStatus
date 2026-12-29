@@ -6,7 +6,7 @@ import { todayInIsrael } from "../../shared/dates";
 import { emailToUsername } from "../../shared/username";
 import { department, departmentMember, user as userTable } from "../db/schema";
 import type { AppEnv } from "../env";
-import { hasOtherAdmin, isAwaitingApproval } from "../lib/access";
+import { isAwaitingApproval } from "../lib/access";
 
 export const meRoutes = new Hono<AppEnv>().get("/", async (c) => {
   const { db, user } = c.var;
@@ -15,7 +15,6 @@ export const meRoutes = new Hono<AppEnv>().get("/", async (c) => {
       .select({
         id: department.id,
         name: department.name,
-        hasApprover: sql<number>`${hasOtherAdmin(user.id)}`,
       })
       .from(departmentMember)
       .innerJoin(department, eq(department.id, departmentMember.departmentId))
@@ -33,7 +32,6 @@ export const meRoutes = new Hono<AppEnv>().get("/", async (c) => {
     role: toRole(user.role),
     mustChangePassword: user.mustChangePassword,
     department: own ? { id: own.id, name: own.name } : null,
-    hasApprover: Boolean(own?.hasApprover),
     pendingRegistrations: awaiting[0]?.value ?? 0,
     today: todayInIsrael(),
   } satisfies Me);

@@ -50,6 +50,11 @@ export const managerRoutes = new Hono<AppEnv>()
       await listRequests(c.var.db, anyDepartment, query),
     );
   })
+  /** סיכום שנתי של כל העובדים יחד */
+  .get("/summary", async (c) => {
+    const { year } = parse(summaryQuery, c.req.query());
+    return c.json(await summarizeYear(c.var.db, anyDepartment, year));
+  })
   .get("/members", async (c) => {
     const rows = await c.var.db
       .select({

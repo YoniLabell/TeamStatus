@@ -211,7 +211,13 @@ function UserDialog({
         <Field
           label={role === "employee" ? "מחלקה" : "מחלקה (לא חובה)"}
           error={errors.departmentId}
-          hint={user && !approving ? "במעבר מחלקה, בקשות ממתינות עוברות למחלקה החדשה" : "המחלקה שאליה המשתמש מגיש בקשות"}
+          hint={
+            role === "admin"
+              ? "מנהל/ת מערכת לא מגיש/ה בקשות. השיוך קובע רק את ההופעה ברשימות המחלקה ובלוח השנה"
+              : user && !approving
+                ? "במעבר מחלקה, בקשות ממתינות עוברות למחלקה החדשה"
+                : "המחלקה שאליה המשתמש מגיש בקשות"
+          }
         >
           {(props) => (
             <select {...props} value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
