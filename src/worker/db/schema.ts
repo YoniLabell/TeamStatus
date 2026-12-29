@@ -81,6 +81,17 @@ export const account = sqliteTable(
   (t) => [index("account_user_idx").on(t.userId)],
 );
 
+/** מכשיר שהופעלו בו התראות. אחד לכל session, ונמחק יחד איתו. */
+export const pushSubscription = sqliteTable("push_subscription", {
+  sessionId: text("session_id")
+    .primaryKey()
+    .references(() => session.id, { onDelete: "cascade" }),
+  endpoint: text("endpoint").notNull().unique(),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  createdAt: timestamp("created_at").notNull(),
+});
+
 export const verification = sqliteTable(
   "verification",
   {

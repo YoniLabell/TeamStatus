@@ -21,8 +21,9 @@ export default defineConfig({
   },
   projects: [
     { name: "android", use: { ...devices["Pixel 7"] } },
+    // ב-WebKit של Playwright אין Web Push, ולכן ההתראות באייפון נבדקות רק במכשיר אמיתי
     // מנוע WebKit של Playwright קרוב לספארי, אבל אינו תחליף לבדיקה באייפון אמיתי
-    ...(process.env.E2E_WEBKIT ? [{ name: "iphone", use: { ...devices["iPhone 14"] } }] : []),
+    ...(process.env.E2E_WEBKIT ? [{ name: "iphone", use: { ...devices["iPhone 14"] }, testIgnore: "notifications.spec.ts" }] : []),
   ],
   webServer: {
     // בנייה מלאה מול מסד מקומי נפרד, שנבנה מחדש בכל הרצה

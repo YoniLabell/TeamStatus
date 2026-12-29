@@ -4,6 +4,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { LIMITS } from "../../shared/constants";
 import { api, fieldErrors } from "../api";
 import { Field, FormError, Loading, PageTitle, SubmitButton, useFocusFirstError, useToast } from "../components";
+import { forgetPush, syncPush } from "../push";
 import { clearSession, queryClient, safeNext, useMe } from "../session";
 
 /** כניסה אחת לעובדים ולמנהלי מערכת. דף הבית מוביל כל אחד למסכים שלו, וההרשאה נבדקת בשרת. */
@@ -74,6 +75,7 @@ export function LoginPage() {
 export function ChangePasswordPage({ forced = false }: { forced?: boolean }) {
   const toast = useToast();
   const navigate = useNavigate();
+  const me = useMe();
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [repeat, setRepeat] = useState("");
@@ -87,6 +89,7 @@ export function ChangePasswordPage({ forced = false }: { forced?: boolean }) {
       }),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["me"] });
+      if (me.data) void syncPush(me.data);
       toast("הסיסמה הוחלפה. מכשירים אחרים נותקו.");
       if (!forced) await navigate("/account");
     },
@@ -94,7 +97,10 @@ export function ChangePasswordPage({ forced = false }: { forced?: boolean }) {
   });
   const signOut = useMutation({
     mutationFn: () => api("/auth/sign-out", { method: "POST" }),
-    onSuccess: clearSession,
+    onSuccess: () => {
+      void forgetPush();
+      clearSession();
+    },
   });
 
   return (

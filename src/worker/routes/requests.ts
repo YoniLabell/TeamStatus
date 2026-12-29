@@ -4,6 +4,7 @@ import { toRole } from "../../shared/constants";
 import { request } from "../db/schema";
 import type { AppEnv } from "../env";
 import { AppError, parse } from "../lib/errors";
+import { notifyAdminsOfRequest, notifyRequesterOfDecision } from "../lib/push";
 import {
   cancelBody,
   cancelRequest,
@@ -33,6 +34,7 @@ export const requestRoutes = new Hono<AppEnv>()
     }
     const body = parse(createBody, await c.req.json());
     const { id, created } = await createRequest(c.var.db, c.var.user.id, body);
+    if (created) notifyAdminsOfRequest(c, id);
     return c.json(await getRequestDetail(c.var.db, id, c.var.user.id), created ? 201 : 200);
   })
   .get("/summary", async (c) => {
@@ -56,5 +58,7 @@ export const requestRoutes = new Hono<AppEnv>()
   .post("/:id/decision", async (c) => {
     const id = c.req.param("id");
     await decideRequest(c.var.db, id, c.var.user.id, parse(decisionBody, await c.req.json()));
-    return c.json(await getRequestDetail(c.var.db, id, c.var.user.id));
+    const detail = await getRequestDetail(c.var.db, id, c.var.user.id);
+    notifyRequesterOfDecision(c, id, detail.requester.id);
+    return c.json(detail);
   });

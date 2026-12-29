@@ -25,10 +25,12 @@
     "db:backup:remote": "node scripts/backup-remote.mjs",
     "admin:create": "node scripts/admin.mjs create",
     "admin:reset": "node scripts/admin.mjs reset",
+    "push:setup": "node scripts/push-setup.mjs",
     "deploy": "npm run build && wrangler deploy",
     "deploy:ci": "node scripts/deploy-ci.mjs"
   },
   "dependencies": {
+    "@block65/webcrypto-web-push": "2.0.0",
     "@fontsource-variable/heebo": "6.0.0",
     "@tanstack/react-query": "5.109.0",
     "better-auth": "1.7.32",

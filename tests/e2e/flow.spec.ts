@@ -299,7 +299,7 @@ test("כל המסכים: RTL, ללא גלילה אופקית ב-320px, נגיש�
   await expectNoSideScroll(page);
 });
 
-test("התקנה וכותרות: manifest, אייקונים, headers ואין service worker", async ({ page, request }) => {
+test("התקנה וכותרות: manifest, אייקונים, headers ואין service worker בלי התראות", async ({ page, request }) => {
   const document = await request.get("/some/deep/link", { headers: { "sec-fetch-mode": "navigate" } });
   expect(document.status()).toBe(200);
   expect(document.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");

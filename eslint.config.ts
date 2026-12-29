@@ -16,7 +16,7 @@ export default tseslint.config(
     },
   },
   { files: ["src/client/**/*.{ts,tsx}"], ...reactHooks.configs.flat["recommended-latest"] },
-  { files: ["public/*.js"], languageOptions: { sourceType: "script", globals: globals.browser } },
+  { files: ["public/*.js"], languageOptions: { sourceType: "script", globals: { ...globals.browser, ...globals.serviceworker } } },
   { files: ["**/*.mjs"], languageOptions: { globals: globals.node } },
   {
     // גופי תשובות בבדיקות אינם מוקלדים בכוונה

@@ -12,6 +12,7 @@ import { adminRoutes } from "./routes/admin";
 import { authRoutes } from "./routes/auth";
 import { managerRoutes } from "./routes/manager";
 import { meRoutes } from "./routes/me";
+import { pushRoutes } from "./routes/push";
 import { requestRoutes } from "./routes/requests";
 
 export { PasswordHasher } from "./password-hasher";
@@ -65,6 +66,7 @@ app.use(requireSession);
 app.route("/me", meRoutes);
 app.use(requirePasswordChanged);
 app.route("/requests", requestRoutes);
+app.route("/push", pushRoutes);
 app.route("/manager", managerRoutes);
 app.route("/admin", adminRoutes);
 

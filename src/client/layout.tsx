@@ -1,9 +1,10 @@
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import { Link, Navigate, NavLink, Outlet, ScrollRestoration, useLocation } from "react-router";
 import { LoadError, Loading, PageTitle } from "./components";
 import { CalendarIcon, HomeIcon, InboxIcon, ListIcon, MoonIcon, OfflineIcon, PersonIcon, SunIcon } from "./icons";
 import { useOnline } from "./install";
 import { ChangePasswordPage } from "./pages/login";
+import { syncPush } from "./push";
 import { isAdmin, useCurrentUser, useMe } from "./session";
 import { setTheme, useIsDark } from "./theme";
 
@@ -42,6 +43,13 @@ function ThemeButton() {
 export function Shell() {
   const { data: me, error, isPending, refetch } = useMe();
   const location = useLocation();
+  const ready = me && !me.mustChangePassword ? me : null;
+  const readyId = ready?.id;
+  useEffect(() => {
+    if (ready) void syncPush(ready);
+    // רק בכניסה או בהחלפת משתמש, ולא בכל רענון של הנתונים
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [readyId]);
 
   if (isPending) return <Loading />;
   if (me === undefined) return <LoadError error={error} retry={() => void refetch()} />;

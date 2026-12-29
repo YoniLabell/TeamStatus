@@ -2,7 +2,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { root, wrangler } from "../../scripts/lib.mjs";
+import { createVapidKey, root, wrangler } from "../../scripts/lib.mjs";
 
 const port = process.argv[2];
 const state = join(root, ".wrangler", "e2e");
@@ -25,6 +25,7 @@ const child = spawn(
     "--port", port,
     "--persist-to", state,
     "--var", `BETTER_AUTH_SECRET:${secret}`,
+    "--var", `PUSH_VAPID_KEY:${createVapidKey()}`,
     "--show-interactive-dev-session=false",
   ],
   { cwd: root, stdio: "inherit" },

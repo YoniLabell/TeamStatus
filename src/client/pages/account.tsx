@@ -5,7 +5,9 @@ import { api } from "../api";
 import { FormError, PageTitle } from "../components";
 import { ForwardIcon } from "../icons";
 import { isStandalone } from "../install";
+import { forgetPush } from "../push";
 import { clearSession, useCurrentUser } from "../session";
+import { NotificationsCard } from "./notifications";
 import { setTheme, useThemeChoice, type ThemeChoice } from "../theme";
 
 const THEMES: Record<ThemeChoice, string> = { auto: "לפי המכשיר", light: "בהיר", dark: "כהה" };
@@ -15,7 +17,10 @@ export function AccountPage() {
   const theme = useThemeChoice();
   const signOut = useMutation({
     mutationFn: () => api("/auth/sign-out", { method: "POST" }),
-    onSuccess: clearSession,
+    onSuccess: () => {
+      void forgetPush();
+      clearSession();
+    },
   });
   return (
     <>
@@ -49,6 +54,7 @@ export function AccountPage() {
           </label>
         ))}
       </fieldset>
+      <NotificationsCard />
       <ul className="stack">
         <li>
           <Link to="/account/password" className="card row-link">

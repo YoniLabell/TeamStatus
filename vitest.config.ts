@@ -1,6 +1,7 @@
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import { createVapidKey } from "./scripts/lib.mjs";
 import { nativeScryptAlias } from "./build/native-scrypt.ts";
 
 export default defineConfig({
@@ -12,6 +13,7 @@ export default defineConfig({
       miniflare: {
         bindings: {
           BETTER_AUTH_SECRET: "test-only-secret-test-only-secret-000",
+          PUSH_VAPID_KEY: createVapidKey(),
           TEST_MIGRATIONS: await readD1Migrations(
             fileURLToPath(new URL("./migrations", import.meta.url)),
           ),

@@ -3,3 +3,6 @@
 # זהו סוד לפיתוח מקומי בלבד. ל-production הגדירו ערך אחר עם:
 #   npx wrangler secret put BETTER_AUTH_SECRET
 BETTER_AUTH_SECRET=replace-me-with-a-random-value-of-32-chars-or-more
+
+# רשות, להתראות בפיתוח מקומי. יצירת ערך:  npm run push:setup -- --print
+# PUSH_VAPID_KEY=

@@ -6,6 +6,7 @@ import { usernameToEmail } from "../../shared/username";
 import { writeBatch } from "../db/client";
 import { department, user } from "../db/schema";
 import type { AppEnv } from "../env";
+import { notifyAdminsOfRegistration } from "../lib/push";
 import { AWAITING_APPROVAL, isAwaitingApproval } from "../lib/access";
 import { AppError, invalid, parse } from "../lib/errors";
 import { usernameField, usernameTaken } from "../lib/username";
@@ -155,6 +156,7 @@ export const authRoutes = new Hono<AppEnv>()
       sql`insert into department_member (user_id, department_id)
         select ${userId}, id from department where id = ${body.departmentId}`,
     ]);
+    notifyAdminsOfRegistration(c);
     return c.json({ ok: true }, 201);
   })
   .post("/sign-out", (c) => forward(c, "/sign-out", {}))

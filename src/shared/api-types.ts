@@ -136,3 +136,8 @@ export interface YearSummary {
   /** ימים קלנדריים שחלו בתוך השנה. בקשות לשעות תורמות 0. */
   rows: { type: RequestType; status: RequestStatus; count: number; days: number }[];
 }
+
+export interface PushConfig {
+  /** null כשההתראות עוד לא הוגדרו בשרת */
+  publicKey: string | null;
+}

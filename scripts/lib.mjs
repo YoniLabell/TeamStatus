@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { randomInt } from "node:crypto";
+import { createECDH, randomInt } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -9,11 +9,12 @@ export const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const wranglerBin = join(root, "node_modules", "wrangler", "bin", "wrangler.js");
 
 /** מריץ wrangler מתוך הפרויקט, בלי shell, כך שאין צורך להגן על ארגומנטים */
-export function wrangler(args, { capture = false } = {}) {
+export function wrangler(args, { capture = false, input } = {}) {
   const result = spawnSync(process.execPath, [wranglerBin, ...args], {
     cwd: root,
     encoding: "utf8",
-    stdio: capture ? ["inherit", "pipe", "pipe"] : "inherit",
+    input,
+    stdio: capture ? ["inherit", "pipe", "pipe"] : [input === undefined ? "inherit" : "pipe", "inherit", "inherit"],
   });
   if (result.status !== 0) {
     if (capture) console.error(result.stdout, result.stderr);
@@ -51,6 +52,15 @@ export const usernameToEmail = (value) => {
   const name = value.trim().toLowerCase();
   return name.includes("@") ? name : `${name}@user.invalid`;
 };
+
+/** זוג מפתחות VAPID (P-256) שמזהה את האתר מול שירותי ההתראות: <ציבורי>.<פרטי> */
+export function createVapidKey() {
+  const ecdh = createECDH("prime256v1");
+  ecdh.generateKeys();
+  // מספר פרטי קצר מ-32 בתים מרופד באפסים, כפי שדורש JWK
+  const d = Buffer.concat([Buffer.alloc(32), ecdh.getPrivateKey()]).subarray(-32);
+  return `${ecdh.getPublicKey("base64url")}.${d.toString("base64url")}`;
+}
 
 export function randomPassword() {
   const alphabet = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";

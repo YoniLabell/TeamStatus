@@ -35,6 +35,7 @@ export const requireSession = createMiddleware<AppEnv>(async (c, next) => {
     throw new AppError(401, "UNAUTHENTICATED", "יש להתחבר מחדש");
   }
   c.set("user", response.user);
+  c.set("sessionId", response.session.id);
   await next();
   // חידוש תוקף של session פעיל
   for (const cookie of headers.getSetCookie()) c.res.headers.append("set-cookie", cookie);
