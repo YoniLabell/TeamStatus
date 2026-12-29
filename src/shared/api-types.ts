@@ -11,8 +11,6 @@ export interface Me {
   role: Role;
   mustChangePassword: boolean;
   department: { id: string; name: string } | null;
-  /** מחלקות שמונה להן במפורש. מנהל מערכת מנהל את כולן גם בלי מינוי. */
-  managedDepartments: { id: string; name: string }[];
   /** האם יש מישהו אחר שיכול להחליט בבקשות של המשתמש */
   hasApprover: boolean;
   /** הרשמות שממתינות לאישור. למנהל מערכת בלבד, אחרת 0 */
@@ -92,7 +90,6 @@ export interface AdminUser {
   awaitingApproval: boolean;
   mustChangePassword: boolean;
   department: { id: string; name: string } | null;
-  managedDepartments: { id: string; name: string }[];
 }
 
 export interface AdminUserPage {
@@ -106,7 +103,6 @@ export interface AdminDepartment {
   name: string;
   active: boolean;
   memberCount: number;
-  managers: { id: string; name: string; active: boolean }[];
 }
 
 /** שורה בלוח השנה. בלי סיבת הבקשה, שמוצגת רק במסך הבקשה עצמה. */

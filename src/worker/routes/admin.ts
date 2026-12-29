@@ -8,7 +8,7 @@ import type {
   AdminUserPage,
   CalendarEntry,
 } from "../../shared/api-types";
-import { LIMITS, ROLES } from "../../shared/constants";
+import { LIMITS, ROLES, toRole } from "../../shared/constants";
 import { addDays, addMonths, isValidMonth, todayInIsrael } from "../../shared/dates";
 import {
   emailToUsername,
@@ -17,7 +17,7 @@ import {
   usernameToEmail,
 } from "../../shared/username";
 import { writeBatch, type Db } from "../db/client";
-import { department, departmentManager, departmentMember, request, user } from "../db/schema";
+import { department, departmentMember, request, user } from "../db/schema";
 import type { AppEnv } from "../env";
 import { AWAITING_APPROVAL, isAwaitingApproval } from "../lib/access";
 import { AppError, invalid, notFound, parse } from "../lib/errors";
@@ -44,7 +44,6 @@ const updateUserBody = z.object({
 });
 const usersQuery = z.object({
   q: z.string().trim().max(40).default(""),
-  role: z.enum(ROLES).optional(),
   page: z.coerce.number().int().min(1).max(1000).default(1),
 });
 const calendarQuery = z.object({
@@ -55,7 +54,6 @@ const createDepartmentBody = z.object({ name });
 const updateDepartmentBody = z.object({
   name,
   active: z.boolean(),
-  managerIds: z.array(id).max(20),
 });
 
 const lastAdmin = () => new AppError(409, "LAST_ADMIN", "חייב להישאר לפחות מנהל מערכת פעיל אחד");
@@ -100,28 +98,14 @@ async function loadUsers(db: Db, where: ReturnType<typeof and>, limit: number, o
     .orderBy(desc(isAwaitingApproval), asc(user.name), asc(user.id))
     .limit(limit)
     .offset(offset);
-  const managed = rows.length
-    ? await db
-        .select({ userId: departmentManager.userId, id: department.id, name: department.name })
-        .from(departmentManager)
-        .innerJoin(department, eq(department.id, departmentManager.departmentId))
-        .where(
-          inArray(
-            departmentManager.userId,
-            rows.map((r) => r.id),
-          ),
-        )
-    : [];
   return rows.map(
-    ({ banned, email, awaitingApproval, departmentId, departmentName, ...row }): AdminUser => ({
+    ({ banned, email, role, awaitingApproval, departmentId, departmentName, ...row }): AdminUser => ({
       ...row,
+      role: toRole(role),
       username: emailToUsername(email),
       active: !banned,
       awaitingApproval: Boolean(awaitingApproval),
       department: departmentId && departmentName ? { id: departmentId, name: departmentName } : null,
-      managedDepartments: managed
-        .filter((m) => m.userId === row.id)
-        .map((m) => ({ id: m.id, name: m.name })),
     }),
   );
 }
@@ -136,19 +120,16 @@ export const adminRoutes = new Hono<AppEnv>()
   .use(requireRole("admin"))
 
   .get("/users", async (c) => {
-    const { q, role, page } = parse(usersQuery, c.req.query());
+    const { q, page } = parse(usersQuery, c.req.query());
     const term = q.toLowerCase();
     const users = await loadUsers(
       c.var.db,
-      and(
-        role ? eq(user.role, role) : undefined,
-        term
-          ? or(
-              sql`instr(lower(${user.name}), ${term}) > 0`,
-              sql`instr(lower(${user.email}), ${term}) > 0`,
-            )
-          : undefined,
-      ),
+      term
+        ? or(
+            sql`instr(lower(${user.name}), ${term}) > 0`,
+            sql`instr(lower(${user.email}), ${term}) > 0`,
+          )
+        : undefined,
       PAGE_SIZE + 1,
       (page - 1) * PAGE_SIZE,
     );
@@ -239,8 +220,6 @@ export const adminRoutes = new Hono<AppEnv>()
           ban_reason = null, updated_at = ${now} where id = ${userId} and ${applied}`,
       // השבתה מבטלת מיד את כל ה-sessions הקיימים
       sql`delete from session where user_id = ${userId} and ${body.active ? 0 : 1} = 1 and ${applied}`,
-      sql`delete from department_manager where user_id = ${userId}
-        and ${body.role} = 'employee' and ${applied}`,
       sql`delete from department_member where user_id = ${userId} and ${applied}`,
       sql`insert into department_member (user_id, department_id)
         select ${userId}, id from department where id = ${body.departmentId} and ${applied}`,
@@ -374,48 +353,17 @@ export const adminRoutes = new Hono<AppEnv>()
   })
 
   .get("/departments", async (c) => {
-    const [departments, managers] = await c.var.db.batch([
-      c.var.db
-        .select({
-          id: department.id,
-          name: department.name,
-          active: department.active,
-          memberCount: sql<number>`(select count(*) from department_member m
-            where m.department_id = ${department.id})`,
-        })
-        .from(department)
-        .orderBy(asc(department.name)),
-      c.var.db
-        .select({
-          departmentId: departmentManager.departmentId,
-          id: user.id,
-          name: user.name,
-          banned: user.banned,
-        })
-        .from(departmentManager)
-        .innerJoin(user, eq(user.id, departmentManager.userId))
-        .orderBy(asc(user.name)),
-    ]);
-    const items: AdminDepartment[] = departments.map((d) => ({
-      ...d,
-      managers: managers
-        .filter((m) => m.departmentId === d.id)
-        .map((m) => ({ id: m.id, name: m.name, active: !m.banned })),
-    }));
+    const items: AdminDepartment[] = await c.var.db
+      .select({
+        id: department.id,
+        name: department.name,
+        active: department.active,
+        memberCount: sql<number>`(select count(*) from department_member m
+          where m.department_id = ${department.id})`,
+      })
+      .from(department)
+      .orderBy(asc(department.name));
     return c.json({ items });
-  })
-
-  /** משתמשים שאפשר למנות למנהלי מחלקה. מנהלי מערכת מנהלים את כולן גם בלי מינוי. */
-  .get("/manager-candidates", async (c) => {
-    const rows = await c.var.db
-      .select({ id: user.id, name: user.name, email: user.email })
-      .from(user)
-      .where(and(eq(user.role, "manager"), eq(user.banned, false)))
-      .orderBy(asc(user.name))
-      .limit(500);
-    return c.json({
-      items: rows.map(({ email, ...row }) => ({ ...row, username: emailToUsername(email) })),
-    });
   })
 
   .post("/departments", async (c) => {
@@ -445,21 +393,10 @@ export const adminRoutes = new Hono<AppEnv>()
     const [existing] = await db.select().from(department).where(eq(department.id, departmentId));
     if (!existing) throw notFound();
 
-    const managerIds = [...new Set(body.managerIds)];
-    if (managerIds.length) {
-      const eligible = await db
-        .select({ id: user.id })
-        .from(user)
-        .where(and(inArray(user.id, managerIds), inArray(user.role, ["manager", "admin"])));
-      if (eligible.length !== managerIds.length) {
-        throw invalid({ managerIds: "אפשר למנות רק משתמשים בתפקיד מנהל" });
-      }
-    }
-
     const auditId = crypto.randomUUID();
     const now = Date.now();
     const applied = sql`exists (select 1 from audit_log where id = ${auditId})`;
-    const details = JSON.stringify({ before: existing, after: { ...body, managerIds } });
+    const details = JSON.stringify({ before: existing, after: body });
     try {
       const [audited] = await writeBatch(db, [
         sql`
@@ -469,10 +406,6 @@ export const adminRoutes = new Hono<AppEnv>()
             or not exists (select 1 from department_member where department_id = ${departmentId})`,
         sql`update department set name = ${body.name}, active = ${body.active ? 1 : 0}
           where id = ${departmentId} and ${applied}`,
-        sql`delete from department_manager where department_id = ${departmentId} and ${applied}`,
-        sql`insert into department_manager (department_id, user_id)
-          select ${departmentId}, u.id from user u join json_each(${JSON.stringify(managerIds)}) j on j.value = u.id
-          where u.role in ('manager', 'admin') and ${applied}`,
       ]);
       if (!audited) {
         throw new AppError(409, "DEPARTMENT_NOT_EMPTY", "אי אפשר להשבית מחלקה שמשויכים אליה משתמשים");

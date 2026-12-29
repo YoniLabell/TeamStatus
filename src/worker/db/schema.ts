@@ -8,7 +8,7 @@ import {
   text,
   uniqueIndex,
 } from "drizzle-orm/sqlite-core";
-import { REQUEST_STATUSES, REQUEST_TYPES, ROLES } from "../../shared/constants";
+import { REQUEST_STATUSES, REQUEST_TYPES, STORED_ROLES } from "../../shared/constants";
 
 /* כל חותמות הזמן: מילישניות UTC */
 const timestamp = (name: string) => integer(name, { mode: "timestamp_ms" });
@@ -26,7 +26,7 @@ export const user = sqliteTable(
     image: text("image"),
     createdAt: timestamp("created_at").notNull(),
     updatedAt: timestamp("updated_at").notNull(),
-    role: text("role", { enum: ROLES }).notNull().default("employee"),
+    role: text("role", { enum: STORED_ROLES }).notNull().default("employee"),
     /** משתמש מושבת */
     banned: integer("banned", { mode: "boolean" }).notNull().default(false),
     banReason: text("ban_reason"),
@@ -37,7 +37,7 @@ export const user = sqliteTable(
   },
   (t) => [
     index("user_name_idx").on(t.name, t.id),
-    check("user_role_check", sql`${t.role} in (${inList(ROLES)})`),
+    check("user_role_check", sql`${t.role} in (${inList(STORED_ROLES)})`),
   ],
 );
 
@@ -124,7 +124,7 @@ export const departmentMember = sqliteTable(
   (t) => [index("department_member_department_idx").on(t.departmentId)],
 );
 
-/** למחלקה יכולים להיות כמה מנהלים, ומנהל יכול לנהל כמה מחלקות */
+/** לא בשימוש מאז שבוטל תפקיד מנהל המחלקה. הטבלה נשארת כדי לא למחוק נתוני production. */
 export const departmentManager = sqliteTable(
   "department_manager",
   {

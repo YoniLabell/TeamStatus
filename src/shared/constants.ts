@@ -1,5 +1,8 @@
-export const ROLES = ["employee", "manager", "admin"] as const;
+export const ROLES = ["employee", "admin"] as const;
 export type Role = (typeof ROLES)[number];
+/** "manager" הוא תפקיד שבוטל. הוא נשאר ערך חוקי במסד בלבד, ונחשב לעובד רגיל. */
+export const STORED_ROLES = ["employee", "manager", "admin"] as const;
+export const toRole = (stored: string | null | undefined): Role => (stored === "admin" ? "admin" : "employee");
 
 export const REQUEST_TYPES = ["late", "absence", "sick", "vacation", "early_leave"] as const;
 export type RequestType = (typeof REQUEST_TYPES)[number];
@@ -9,7 +12,6 @@ export type RequestStatus = (typeof REQUEST_STATUSES)[number];
 
 export const ROLE_LABELS: Record<Role, string> = {
   employee: "עובד/ת",
-  manager: "מנהל/ת מחלקה",
   admin: "מנהל/ת מערכת",
 };
 

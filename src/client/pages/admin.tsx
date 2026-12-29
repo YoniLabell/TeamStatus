@@ -4,7 +4,7 @@ import { Link, NavLink } from "react-router";
 import type { AdminDepartment, AdminUser, AdminUserPage } from "../../shared/api-types";
 import { LIMITS, ROLE_LABELS, ROLES, type Role } from "../../shared/constants";
 import { isValidUsername, normalizeUsername, USERNAME_HINT, usernameError } from "../../shared/username";
-import { api, errorMessage, fieldErrors, toQuery } from "../api";
+import { api, fieldErrors, toQuery } from "../api";
 import {
   Dialog,
   Empty,
@@ -196,13 +196,7 @@ function UserDialog({
         <Field
           label="תפקיד"
           error={errors.role}
-          hint={
-            role === "manager"
-              ? "את המחלקות שבניהולו קובעים במסך המחלקות"
-              : role === "admin"
-                ? "מנהל/ת מערכת הוא גם מנהל/ת: מאשר בקשות בכל המחלקות ומנהל משתמשים"
-                : undefined
-          }
+          hint={role === "admin" ? "מאשר/ת בקשות בכל המחלקות ומנהל/ת משתמשים" : undefined}
         >
           {(props) => (
             <select {...props} value={role} disabled={self} onChange={(e) => setRole(e.target.value as Role)}>
@@ -217,7 +211,7 @@ function UserDialog({
         <Field
           label={role === "employee" ? "מחלקה" : "מחלקה (לא חובה)"}
           error={errors.departmentId}
-          hint={user && !approving ? "במעבר מחלקה, בקשות ממתינות עוברות למנהל החדש" : "המחלקה שאליה המשתמש מגיש בקשות"}
+          hint={user && !approving ? "במעבר מחלקה, בקשות ממתינות עוברות למחלקה החדשה" : "המחלקה שאליה המשתמש מגיש בקשות"}
         >
           {(props) => (
             <select {...props} value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
@@ -341,9 +335,6 @@ export function UsersPage() {
                     היסטוריית בקשות
                   </Link>
                 )}
-                {u.managedDepartments.length > 0 && (
-                  <span className="muted">בניהול: {u.managedDepartments.map((d) => d.name).join(", ")}</span>
-                )}
               </div>
               <button
                 type="button"
@@ -400,30 +391,18 @@ function DepartmentDialog({ department, onClose }: { department: AdminDepartment
   const toast = useToast();
   const [name, setName] = useState(department?.name ?? "");
   const [active, setActive] = useState(department?.active ?? true);
-  const [managerIds, setManagerIds] = useState(() => new Set(department?.managers.map((m) => m.id)));
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const candidates = useQuery({
-    queryKey: ["admin", "manager-candidates"],
-    queryFn: () => api<{ items: { id: string; name: string; username: string }[] }>("/admin/manager-candidates"),
-    enabled: Boolean(department),
-  });
-  // מנהל מושבת שכבר משויך נשאר ברשימה, כדי שאפשר יהיה להסיר אותו
-  const inactive = department?.managers.filter((m) => !m.active) ?? [];
-  const options = [
-    ...(candidates.data?.items ?? []),
-    ...inactive.map((m) => ({ id: m.id, name: `${m.name} (מושבת/ת)`, username: "" })),
-  ];
   const save = useMutation({
     mutationFn: () =>
       department
         ? api(`/admin/departments/${department.id}`, {
             method: "PUT",
-            body: { name, active, managerIds: [...managerIds] },
+            body: { name, active },
           })
         : api("/admin/departments", { method: "POST", body: { name } }),
     onSuccess: () => {
       void refreshAll();
-      toast(department ? "המחלקה עודכנה" : "המחלקה נוצרה. עכשיו אפשר למנות לה מנהלים.");
+      toast(department ? "המחלקה עודכנה" : "המחלקה נוצרה");
       onClose();
     },
     onError: (error) => setErrors(fieldErrors(error)),
@@ -447,56 +426,17 @@ function DepartmentDialog({ department, onClose }: { department: AdminDepartment
           )}
         </Field>
         {department && (
-          <>
-            <fieldset className="checklist">
-              <legend>מנהלי המחלקה</legend>
-              <p className="hint">
-                לא חובה: מנהל המערכת מאשר בקשות בכל המחלקות. מנהל לא יכול לאשר בקשה של עצמו.
-              </p>
-              {candidates.isPending ? (
-                <Loading />
-              ) : candidates.isError ? (
-                <p className="field-error">{errorMessage(candidates.error)}</p>
-              ) : options.length ? (
-                options.map((c) => (
-                  <label key={c.id} className="checkbox">
-                    <input
-                      type="checkbox"
-                      checked={managerIds.has(c.id)}
-                      onChange={(e) => {
-                        const next = new Set(managerIds);
-                        if (e.target.checked) next.add(c.id);
-                        else next.delete(c.id);
-                        setManagerIds(next);
-                      }}
-                    />
-                    <span>
-                      {c.name}
-                      {c.username && (
-                        <span className="hint">
-                          <bdi>{c.username}</bdi>
-                        </span>
-                      )}
-                    </span>
-                  </label>
-                ))
-              ) : (
-                <p>אין עדיין משתמשים בתפקיד מנהל/ת מחלקה.</p>
-              )}
-              {errors.managerIds && <p className="field-error">{errors.managerIds}</p>}
-            </fieldset>
-            <label className="checkbox">
-              <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
-              <span>
-                מחלקה פעילה
-                <span className="hint">אפשר להשבית רק מחלקה שאין בה משתמשים</span>
-              </span>
-            </label>
-          </>
+          <label className="checkbox">
+            <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
+            <span>
+              מחלקה פעילה
+              <span className="hint">אפשר להשבית רק מחלקה שאין בה משתמשים</span>
+            </span>
+          </label>
         )}
         <FormError error={save.error} />
         <div className="button-pair">
-          <SubmitButton type="submit" pending={save.isPending} disabled={Boolean(department) && !candidates.data}>
+          <SubmitButton type="submit" pending={save.isPending}>
             {department ? "שמירה" : "יצירת מחלקה"}
           </SubmitButton>
           <button type="button" className="button secondary" onClick={onClose} disabled={save.isPending}>
@@ -538,11 +478,6 @@ export function DepartmentsPage() {
                   {d.memberCount === 1 ? "משתמש אחד" : `${d.memberCount} משתמשים`}
                   {!d.active && " · לא פעילה"}
                 </span>
-                {d.managers.some((m) => m.active) ? (
-                  <span className="muted">מנהלים: {d.managers.map((m) => m.name).join(", ")}</span>
-                ) : (
-                  <span className="muted">אין מנהל מחלקה. את הבקשות מאשר מנהל המערכת.</span>
-                )}
               </div>
               <button
                 type="button"

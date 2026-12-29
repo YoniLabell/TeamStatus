@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { auditActions, Client, inDays, login, makeDepartment, makeUser, submit, today, vacation } from "./helpers";
 
 let depA: string, depB: string;
-let employee: Client, coworker: Client, manager: Client, manager2: Client, otherManager: Client, admin: Client;
+let employee: Client, coworker: Client, manager: Client, manager2: Client, formerManager: Client, admin: Client;
 let managerId: string;
 let employeeId: string;
 
@@ -13,14 +13,14 @@ beforeAll(async () => {
   const users = await Promise.all([
     makeUser("עובדת", "employee", { memberOf: depA }),
     makeUser("עמית", "employee", { memberOf: depA }),
-    makeUser("מנהלת", "manager", { memberOf: depA, manages: [depA] }),
-    makeUser("מנהל שני", "manager", { memberOf: depB, manages: [depA] }),
-    makeUser("מנהל אחר", "manager", { memberOf: depB, manages: [depB] }),
+    makeUser("מנהלת", "admin", { memberOf: depA }),
+    makeUser("מנהל שני", "admin", { memberOf: depB }),
+    makeUser("מנהל לשעבר", "manager", { memberOf: depA, manages: [depA] }),
     makeUser("אדמין", "admin"),
   ]);
   employeeId = users[0].id;
   managerId = users[2].id;
-  [employee, coworker, manager, manager2, otherManager, admin] = (await Promise.all(users.map(login))) as [
+  [employee, coworker, manager, manager2, formerManager, admin] = (await Promise.all(users.map(login))) as [
     Client, Client, Client, Client, Client, Client,
   ];
 });
@@ -113,18 +113,18 @@ describe("הפרדת מידע", () => {
     expect((await coworker.call("PUT", `/requests/${r.id}`, { ...body, version: 1 })).status).toBe(404);
   });
 
-  it("מנהל של מחלקה אחרת אינו רואה ואינו מחליט", async () => {
+  it("תפקיד מנהל המחלקה שבוטל אינו מקנה שום הרשאה, גם אם נשאר במסד", async () => {
     const r = await submit(employee, { startDate: inDays(32), endDate: inDays(32) });
-    expect((await otherManager.call("GET", `/requests/${r.id}`)).status).toBe(404);
-    expect((await decide(otherManager, r, "approved")).status).toBe(404);
-    const list = await otherManager.call("GET", `/manager/requests?userId=${employeeId}`);
-    expect(list.body.items).toEqual([]);
-    const members = await otherManager.call("GET", "/manager/members");
-    expect(members.body.items.some((m: any) => m.id === employeeId)).toBe(false);
+    expect((await formerManager.call("GET", "/me")).body.role).toBe("employee");
+    expect((await formerManager.call("GET", `/requests/${r.id}`)).status).toBe(404);
+    expect((await decide(formerManager, r, "approved")).status).toBe(404);
+    for (const path of ["/manager/dashboard", "/manager/requests", "/manager/members", "/admin/users", "/admin/calendar"]) {
+      expect((await formerManager.call("GET", path)).status, path).toBe(403);
+    }
     expect(await auditActions(r.id)).toEqual(["created"]);
   });
 
-  it("מנהל מערכת הוא גם מנהל של כל המחלקות, בלי מינוי, אבל לא מאשר לעצמו", async () => {
+  it("מנהל מערכת מחליט בכל המחלקות, אבל לא בבקשה של עצמו", async () => {
     const r = await submit(employee, { startDate: inDays(33), endDate: inDays(33) });
     expect((await admin.call("GET", `/requests/${r.id}`)).body.canDecide).toBe(true);
     const list = await admin.call("GET", `/manager/requests?userId=${employeeId}`);
@@ -143,7 +143,6 @@ describe("הפרדת מידע", () => {
     for (const path of ["/manager/dashboard", "/manager/requests", "/manager/members", "/admin/users", "/admin/departments"]) {
       expect((await employee.call("GET", path)).status, path).toBe(403);
     }
-    expect((await manager.call("GET", "/admin/users")).status).toBe(403);
   });
 
   it("ללא התחברות אין גישה", async () => {
@@ -152,21 +151,17 @@ describe("הפרדת מידע", () => {
     }
   });
 
-  it("הסרת שיוך מנהל חוסמת החלטה מיד", async () => {
-    const dep = await makeDepartment("זמנית");
-    const [e, m] = await Promise.all([
-      makeUser("ע", "employee", { memberOf: dep }),
-      makeUser("מ", "manager", { manages: [dep] }),
-    ]);
-    const [ec, mc] = await Promise.all([login(e), login(m)]);
-    const r = await submit(ec);
-    await env.DB.prepare("delete from department_manager where user_id = ?").bind(m.id).run();
+  it("הסרת תפקיד הניהול חוסמת החלטה מיד", async () => {
+    const m = await makeUser("מ", "admin");
+    const mc = await login(m);
+    const r = await submit(employee, { startDate: inDays(34), endDate: inDays(34) });
+    await env.DB.prepare("update user set role = 'employee' where id = ?").bind(m.id).run();
     expect((await decide(mc, r, "approved")).status).toBe(404);
   });
 });
 
 describe("אישור עצמי", () => {
-  it("מנהל אינו מחליט בבקשה של עצמו; מנהל אחר של המחלקה כן", async () => {
+  it("מנהל אינו מחליט בבקשה של עצמו; מנהל אחר כן", async () => {
     const r = await submit(manager, { startDate: inDays(5), endDate: inDays(6) });
     expect(r.canDecide).toBe(false);
     const self = await decide(manager, r, "approved");
@@ -250,7 +245,7 @@ describe("רשימות", () => {
     const dep = await makeDepartment("רשימות");
     const [u, m] = await Promise.all([
       makeUser("ר", "employee", { memberOf: dep }),
-      makeUser("מ", "manager", { manages: [dep] }),
+      makeUser("מ", "admin"),
     ]);
     const [client, boss] = await Promise.all([login(u), login(m)]);
     for (let i = 1; i <= 5; i++) await submit(client, { startDate: inDays(i), endDate: inDays(i) });
@@ -266,10 +261,10 @@ describe("רשימות", () => {
     expect(ids.length).toBe(6);
     expect(new Set(ids).size).toBe(6);
 
-    const range = await boss.call("GET", `/manager/requests?from=${inDays(4)}&to=${inDays(5)}`);
+    const range = await boss.call("GET", `/manager/requests?userId=${u.id}&from=${inDays(4)}&to=${inDays(5)}`);
     expect(range.body.items.length).toBe(3);
-    expect((await boss.call("GET", "/manager/requests?type=sick&status=pending")).body.items.length).toBe(1);
-    expect((await boss.call("GET", "/manager/requests?status=approved")).body.items).toEqual([]);
+    expect((await boss.call("GET", `/manager/requests?userId=${u.id}&type=sick&status=pending`)).body.items.length).toBe(1);
+    expect((await boss.call("GET", `/manager/requests?userId=${u.id}&status=approved`)).body.items).toEqual([]);
     expect((await boss.call("GET", "/manager/requests?status=bogus")).status).toBe(400);
   });
 
@@ -277,22 +272,23 @@ describe("רשימות", () => {
     const dep = await makeDepartment("דשבורד");
     const [u, m] = await Promise.all([
       makeUser("ד", "employee", { memberOf: dep }),
-      makeUser("מ", "manager", { manages: [dep] }),
+      makeUser("מ", "admin"),
     ]);
     const [client, boss] = await Promise.all([login(u), login(m)]);
+    // הדשבורד כולל את כל המחלקות, ולכן נמדד ההפרש
+    const before = (await boss.call("GET", "/manager/dashboard")).body;
     const a = await submit(client, { type: "late", startDate: today, endDate: today, toTime: "10:00" });
     await submit(client, { type: "sick", startDate: today, endDate: today, reason: "" });
     await submit(client, { startDate: inDays(1), endDate: inDays(2) });
     await decide(boss, a, "approved");
     const { body } = await boss.call("GET", "/manager/dashboard");
-    expect(body.pendingTotal).toBe(2);
-    expect(body.todayCounts).toEqual(
-      expect.arrayContaining([
-        { status: "approved", type: "late", count: 1 },
-        { status: "pending", type: "sick", count: 1 },
-      ]),
-    );
-    expect(body.todayCounts.length).toBe(2);
+    expect(body.pendingTotal - before.pendingTotal).toBe(2);
+    const added = (status: string, type: string) => {
+      const get = (d: any) => d.todayCounts.find((c: any) => c.status === status && c.type === type)?.count ?? 0;
+      return get(body) - get(before);
+    };
+    expect([added("approved", "late"), added("pending", "late")]).toEqual([1, 0]);
+    expect([added("pending", "sick"), added("pending", "vacation")]).toEqual([1, 0]);
     expect(JSON.stringify(body)).not.toContain("@example.test");
   });
 });

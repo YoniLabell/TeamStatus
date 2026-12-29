@@ -1,5 +1,5 @@
 import { createMiddleware } from "hono/factory";
-import type { Role } from "../../shared/constants";
+import { toRole, type Role } from "../../shared/constants";
 import type { AppEnv } from "../env";
 import { AppError, forbidden } from "./errors";
 
@@ -49,6 +49,6 @@ export const requirePasswordChanged = createMiddleware<AppEnv>(async (c, next) =
 
 export const requireRole = (...roles: Role[]) =>
   createMiddleware<AppEnv>(async (c, next) => {
-    if (!roles.includes(c.var.user.role as Role)) throw forbidden();
+    if (!roles.includes(toRole(c.var.user.role))) throw forbidden();
     await next();
   });

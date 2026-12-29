@@ -6,7 +6,7 @@ import { REQUEST_STATUSES, REQUEST_TYPES, STATUS_LABELS, TYPE_LABELS } from "../
 import { api, toQuery } from "../api";
 import { Empty, Field, LoadError, Loading, PageTitle, RequestCard } from "../components";
 import { FilterIcon, ForwardIcon, PlusIcon } from "../icons";
-import { isManager, useCurrentUser } from "../session";
+import { isAdmin, useCurrentUser } from "../session";
 import { YearSummaryCard } from "./history";
 
 export function HomePage() {
@@ -23,15 +23,15 @@ export function HomePage() {
           <PlusIcon size={24} />
           בקשה חדשה
         </Link>
-      ) : me.role === "admin" ? null : (
+      ) : isAdmin(me) ? null : (
         <p className="notice">עדיין לא שויכת למחלקה, ולכן אי אפשר להגיש בקשות. מנהל המערכת יכול לשייך אותך.</p>
       )}
       {me.department && !me.hasApprover && (
         <p className="notice">
-          אין כרגע מנהל אחר שיכול לאשר את הבקשות שלך. אפשר להגיש, אבל הן ימתינו עד שימונה מנהל נוסף.
+          אין כרגע מנהל מערכת אחר שיכול לאשר את הבקשות שלך. אפשר להגיש, אבל הן ימתינו עד שימונה אחד.
         </p>
       )}
-      {isManager(me) && (
+      {isAdmin(me) && (
         <Link to="/manage" className="card row-link">
           בקשות הצוות לטיפול <ForwardIcon />
         </Link>

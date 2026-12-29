@@ -123,7 +123,7 @@ export function ManagedRequestsPage() {
       <FilteredRequests
         endpoint="/manager/requests"
         showRequester
-        empty="עוד לא הוגשו בקשות במחלקות שבניהולך."
+        empty="עוד לא הוגשו בקשות."
         userFilter={(value, onChange) => (
           <Field label="עובד/ת">
             {(props) => (
@@ -176,7 +176,7 @@ export function MembersPage() {
           ))}
         </ul>
       ) : (
-        <Empty>אין עדיין משתמשים במחלקות שבניהולך.</Empty>
+        <Empty>אין עדיין משתמשים.</Empty>
       )}
     </>
   );

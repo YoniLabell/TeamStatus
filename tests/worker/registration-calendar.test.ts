@@ -85,12 +85,12 @@ describe("הרשמה עצמית", () => {
     const body = form();
     await register(body);
     const id = await idOf(body.username);
-    const manager = await login(await makeUser("מנהלת", "manager", { manages: [dep] }));
+    const employee = await login(await makeUser("עובדת", "employee", { memberOf: dep }));
     const approve = { name: body.name, username: body.username, role: "employee", departmentId: dep, active: true };
-    expect((await manager.call("PUT", `/admin/users/${id}`, approve)).status).toBe(403);
-    expect((await manager.call("POST", `/admin/users/${id}/reject-registration`)).status).toBe(403);
-    expect((await manager.call("GET", "/me")).body.pendingRegistrations).toBe(0);
-    const members = (await manager.call("GET", "/manager/members")).body.items;
+    expect((await employee.call("PUT", `/admin/users/${id}`, approve)).status).toBe(403);
+    expect((await employee.call("POST", `/admin/users/${id}/reject-registration`)).status).toBe(403);
+    expect((await employee.call("GET", "/me")).body.pendingRegistrations).toBe(0);
+    const members = (await admin.call("GET", "/manager/members")).body.items;
     expect(members.some((m: { id: string }) => m.id === id)).toBe(false);
   });
 
@@ -119,7 +119,7 @@ describe("לוח שנה למנהל מערכת", () => {
   const calendar = (query: string, client = admin) => client.call<AdminCalendar>("GET", `/admin/calendar${query}`);
 
   it("מציג סטטוסים פעילים בלבד, בלי סיבה, ומסנן לפי מחלקה", async () => {
-    const boss = await login(await makeUser("מנהלת", "manager", { manages: [dep, other] }));
+    const boss = await login(await makeUser("מנהלת", "admin"));
     const user = await makeUser("עובדת", "employee", { memberOf: dep });
     const client = await login(user);
     const at = (n: number) => ({ startDate: inDays(n), endDate: inDays(n) });
@@ -158,8 +158,7 @@ describe("לוח שנה למנהל מערכת", () => {
     expect([await has(-1), await has(0), await has(1), await has(2), await has(3)]).toEqual([false, true, true, true, false]);
   });
 
-  it("חסום למנהלים ולעובדים, וחודש לא תקין נדחה", async () => {
-    expect((await calendar("", await login(await makeUser("מ", "manager", { manages: [dep] })))).status).toBe(403);
+  it("חסום לעובדים, וחודש לא תקין נדחה", async () => {
     expect((await calendar("", await login(await makeUser("ע", "employee", { memberOf: dep })))).status).toBe(403);
     expect((await calendar("", new Client())).status).toBe(401);
     expect((await calendar("?month=2026-13")).status).toBe(400);
@@ -168,12 +167,12 @@ describe("לוח שנה למנהל מערכת", () => {
 });
 
 describe("היסטוריית בקשות", () => {
-  it("סיכום שנתי: ימים רק בתוך השנה, והפרדה בין משתמשים ומחלקות", async () => {
+  it("סיכום שנתי: ימים רק בתוך השנה, והפרדה בין משתמשים", async () => {
     const user = await makeUser("היסטוריה", "employee", { memberOf: dep });
     const [client, boss, stranger] = await Promise.all([
       login(user),
-      makeUser("מנהלת", "manager", { manages: [dep] }).then(login),
-      makeUser("זר", "manager", { manages: [other] }).then(login),
+      makeUser("מנהלת", "admin").then(login),
+      makeUser("עמית", "employee", { memberOf: dep }).then(login),
     ]);
     // ישירות למסד, כי אי אפשר להגיש כל כך רחוק אחורה
     const insert = (type: string, start: string, end: string, status: string, from: string | null = null) =>
@@ -200,8 +199,8 @@ describe("היסטוריית בקשות", () => {
         id: user.id, name: user.name, active: true, department: { id: dep, name: expect.any(String) },
       });
     }
-    expect((await stranger.call("GET", `/manager/members/${user.id}`)).status).toBe(404);
-    expect((await stranger.call("GET", `/manager/members/${user.id}/summary?year=2021`)).body.rows).toEqual([]);
+    expect((await stranger.call("GET", `/manager/members/${user.id}`)).status).toBe(403);
+    expect((await stranger.call("GET", `/manager/members/${user.id}/summary?year=2021`)).status).toBe(403);
     expect((await client.call("GET", `/manager/members/${user.id}`)).status).toBe(403);
     expect((await client.call("GET", "/requests/summary?year=abc")).status).toBe(400);
   });

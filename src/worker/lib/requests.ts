@@ -17,7 +17,7 @@ import {
 } from "../../shared/request-rules";
 import { writeBatch, type Db } from "../db/client";
 import { auditLog, department, request, user } from "../db/schema";
-import { isManagerOf } from "./access";
+import { isActiveAdmin } from "./access";
 import { AppError, conflict, forbidden, invalid, notFound } from "./errors";
 
 /* ---------- קלט ---------- */
@@ -159,21 +159,21 @@ export async function summarizeYear(db: Db, scope: SQL, year: number): Promise<Y
   return { year, rows };
 }
 
-/** הבקשה נגישה רק למגיש ולמי שמנהל את המחלקה שלה. לכל השאר היא "לא קיימת". */
+/** הבקשה נגישה רק למגיש ולמנהלי מערכת. לכל השאר היא "לא קיימת". */
 export async function getRequestDetail(db: Db, id: string, viewerId: string): Promise<RequestDetail> {
-  const manages = isManagerOf(sql`${request.departmentId}`, viewerId);
+  const viewerIsAdmin = isActiveAdmin(viewerId);
   const [row] = await db
     .select({
       ...summaryColumns,
       decidedAt: request.decidedAt,
       decisionNote: request.decisionNote,
       decidedByName: sql<string | null>`(select name from user where id = ${request.decidedBy})`,
-      manages: sql<number>`${manages}`,
+      canManage: sql<number>`${viewerIsAdmin}`,
     })
     .from(request)
     .innerJoin(user, eq(user.id, request.userId))
     .innerJoin(department, eq(department.id, request.departmentId))
-    .where(and(eq(request.id, id), or(eq(request.userId, viewerId), manages)));
+    .where(and(eq(request.id, id), or(eq(request.userId, viewerId), viewerIsAdmin)));
   if (!row) throw notFound();
 
   const history = await db
@@ -190,7 +190,7 @@ export async function getRequestDetail(db: Db, id: string, viewerId: string): Pr
     .orderBy(asc(auditLog.createdAt), asc(sql`${auditLog}.rowid`))
     .limit(200);
 
-  const { decidedAt, decisionNote, decidedByName, manages: isManager, ...summary } = row;
+  const { decidedAt, decisionNote, decidedByName, canManage, ...summary } = row;
   const own = row.userId === viewerId;
   const pending = row.status === "pending";
   return {
@@ -207,7 +207,7 @@ export async function getRequestDetail(db: Db, id: string, viewerId: string): Pr
       changes: (h.details?.changes as RequestDetail["history"][number]["changes"]) ?? null,
     })),
     canEdit: own && pending,
-    canDecide: !own && pending && Boolean(isManager),
+    canDecide: !own && pending && Boolean(canManage),
   };
 }
 
@@ -347,7 +347,7 @@ export async function cancelRequest(
 export async function decideRequest(
   db: Db,
   id: string,
-  managerId: string,
+  adminId: string,
   { decision, note, version }: z.output<typeof decisionBody>,
 ): Promise<void> {
   const auditId = crypto.randomUUID();
@@ -355,19 +355,19 @@ export async function decideRequest(
   const [audited] = await writeBatch(db, [
     sql`
       insert into audit_log (id, actor_id, entity_type, entity_id, action, details, created_at)
-      select ${auditId}, ${managerId}, 'request', r.id, ${decision}, ${JSON.stringify({ note: note || null })}, ${now}
+      select ${auditId}, ${adminId}, 'request', r.id, ${decision}, ${JSON.stringify({ note: note || null })}, ${now}
       from request r
       where r.id = ${id} and r.status = 'pending' and r.version = ${version}
-        and r.user_id <> ${managerId} and ${isManagerOf(sql`r.department_id`, managerId)}`,
+        and r.user_id <> ${adminId} and ${isActiveAdmin(adminId)}`,
     sql`
-      update request set status = ${decision}, decided_by = ${managerId}, decided_at = ${now},
+      update request set status = ${decision}, decided_by = ${adminId}, decided_at = ${now},
         decision_note = ${note || null}, version = version + 1, updated_at = ${now}
       where id = ${id} and exists (select 1 from audit_log where id = ${auditId})`,
   ]);
   if (!audited) {
-    // מסביר מדוע נדחה, בלי לחשוף בקשות של מחלקות אחרות
-    const detail = await getRequestDetail(db, id, managerId);
-    if (detail.requester.id === managerId) {
+    // מסביר מדוע נדחה, בלי לחשוף בקשות למי שאינו מורשה
+    const detail = await getRequestDetail(db, id, adminId);
+    if (detail.requester.id === adminId) {
       throw new AppError(403, "SELF_DECISION", "אי אפשר להחליט בבקשה של עצמך");
     }
     throw conflict();

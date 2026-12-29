@@ -22,7 +22,8 @@ export async function makeDepartment(name: string) {
 
 export async function makeUser(
   name: string,
-  role: Role,
+  /** "manager" הוא תפקיד שבוטל ועשוי עוד להופיע במסד */
+  role: Role | "manager",
   opts: { memberOf?: string; manages?: string[]; mustChange?: boolean } = {},
 ) {
   hash ??= hashPassword(PASSWORD);

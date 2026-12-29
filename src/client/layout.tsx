@@ -3,7 +3,7 @@ import { LoadError, Loading, PageTitle } from "./components";
 import { CalendarIcon, HomeIcon, InboxIcon, ListIcon, MoonIcon, OfflineIcon, PersonIcon, SunIcon } from "./icons";
 import { useOnline } from "./install";
 import { ChangePasswordPage } from "./pages/login";
-import { isManager, useCurrentUser, useMe } from "./session";
+import { isAdmin, useCurrentUser, useMe } from "./session";
 import { setTheme, useIsDark } from "./theme";
 
 export function Root() {
@@ -61,8 +61,8 @@ export function Shell() {
   const items = [
     { to: "/", label: "בית", Icon: HomeIcon, end: true },
     { to: "/requests", label: "הבקשות שלי", Icon: ListIcon },
-    ...(isManager(me) ? [{ to: "/manage", label: "ניהול", Icon: InboxIcon }] : []),
-    ...(me.role === "admin" ? [
+    ...(isAdmin(me) ? [{ to: "/manage", label: "ניהול", Icon: InboxIcon }] : []),
+    ...(isAdmin(me) ? [
           {
             to: "/admin/calendar",
             match: "/admin",
@@ -125,15 +125,14 @@ interface NavItem {
 }
 
 /** נוחות בלבד. ההרשאה עצמה נאכפת בשרת בכל קריאה. */
-export function RequireRole({ need }: { need: "manager" | "admin" }) {
+export function RequireAdmin() {
   const me = useCurrentUser();
-  const allowed = need === "admin" ? me.role === "admin" : isManager(me);
-  if (allowed) return <Outlet />;
+  if (isAdmin(me)) return <Outlet />;
   return (
     <>
       <PageTitle>אין הרשאה</PageTitle>
       <div className="state">
-        <p>המסך הזה זמין רק ל{need === "admin" ? "מנהלי מערכת" : "מנהלי מחלקה"}.</p>
+        <p>המסך הזה זמין רק למנהלי מערכת.</p>
         <Link to="/" className="button">
           לדף הבית
         </Link>

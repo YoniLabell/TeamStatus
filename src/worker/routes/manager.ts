@@ -1,33 +1,27 @@
-import { and, asc, count, eq, gte, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, gte, lte, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import type { ManagerDashboard, Member, MemberProfile } from "../../shared/api-types";
+import { toRole } from "../../shared/constants";
 import { todayInIsrael } from "../../shared/dates";
 import { emailToUsername } from "../../shared/username";
-import type { SessionUser } from "../auth";
-import { department, departmentManager, departmentMember, request, user } from "../db/schema";
+import { department, departmentMember, request, user } from "../db/schema";
 import type { AppEnv } from "../env";
 import { isAwaitingApproval } from "../lib/access";
 import { notFound, parse } from "../lib/errors";
 import { requireRole } from "../lib/middleware";
 import { listQuery, listRequests, summarizeYear, summaryQuery } from "../lib/requests";
 
-/** המחלקות שהמשתמש מנהל: מנהל מערכת את כולן. התפקיד עצמו נבדק ב-requireRole בכל בקשה. */
-const managed = (column: typeof request.departmentId | typeof department.id, me: SessionUser) =>
-  // ההשוואה לרשימה, ולא "ללא תנאי", מאפשרת שימוש באינדקס לפי מחלקה
-  me.role === "admin"
-    ? sql`${column} in (select id from department)`
-    : sql`${column} in (select ${departmentManager.departmentId} from ${departmentManager}
-    where ${departmentManager.userId} = ${me.id})`;
+/** כל המחלקות. ההשוואה לרשימה, ולא "ללא תנאי", מאפשרת שימוש באינדקס לפי מחלקה. */
+const anyDepartment = sql`${request.departmentId} in (select id from department)`;
 
 export const managerRoutes = new Hono<AppEnv>()
-  .use(requireRole("manager", "admin"))
+  .use(requireRole("admin"))
   .get("/dashboard", async (c) => {
     const { db, user: me } = c.var;
     const today = todayInIsrael();
-    const inScope = managed(request.departmentId, me);
-    const toDecide = and(inScope, eq(request.status, "pending"), ne(request.userId, me.id))!;
+    const toDecide = and(anyDepartment, eq(request.status, "pending"), ne(request.userId, me.id))!;
     const isToday = and(
-      inScope,
+      anyDepartment,
       lte(request.startDate, today),
       gte(request.endDate, today),
       sql`${request.status} in ('pending', 'approved')`,
@@ -53,7 +47,7 @@ export const managerRoutes = new Hono<AppEnv>()
   .get("/requests", async (c) => {
     const query = parse(listQuery, c.req.query());
     return c.json(
-      await listRequests(c.var.db, managed(request.departmentId, c.var.user), query),
+      await listRequests(c.var.db, anyDepartment, query),
     );
   })
   .get("/members", async (c) => {
@@ -72,20 +66,20 @@ export const managerRoutes = new Hono<AppEnv>()
       .from(departmentMember)
       .innerJoin(user, eq(user.id, departmentMember.userId))
       .innerJoin(department, eq(department.id, departmentMember.departmentId))
-      .where(and(managed(department.id, c.var.user), sql`not ${isAwaitingApproval}`))
+      .where(sql`not ${isAwaitingApproval}`)
       .orderBy(asc(department.name), asc(user.name), asc(user.id))
       .limit(500);
-    const items: Member[] = rows.map(({ banned, email, departmentId, departmentName, ...row }) => ({
+    const items: Member[] = rows.map(({ banned, email, role, departmentId, departmentName, ...row }) => ({
       ...row,
+      role: toRole(role),
       username: emailToUsername(email),
       active: !banned,
       department: { id: departmentId, name: departmentName },
     }));
     return c.json({ items });
   })
-  /** גם מי שעבר מחלקה או הושבת, כל עוד יש לו בקשות במחלקה שבניהול */
   .get("/members/:id", async (c) => {
-    const { db, user: me } = c.var;
+    const { db } = c.var;
     const userId = c.req.param("id");
     const [row] = await db
       .select({
@@ -98,17 +92,7 @@ export const managerRoutes = new Hono<AppEnv>()
       .from(user)
       .leftJoin(departmentMember, eq(departmentMember.userId, user.id))
       .leftJoin(department, eq(department.id, departmentMember.departmentId))
-      .where(
-        and(
-          eq(user.id, userId),
-          sql`not ${isAwaitingApproval}`,
-          or(
-            managed(department.id, me),
-            sql`exists (select 1 from ${request} where ${request.userId} = ${userId}
-              and ${managed(request.departmentId, me)})`,
-          ),
-        ),
-      );
+      .where(and(eq(user.id, userId), sql`not ${isAwaitingApproval}`));
     if (!row) throw notFound();
     return c.json({
       id: row.id,
@@ -120,6 +104,5 @@ export const managerRoutes = new Hono<AppEnv>()
   })
   .get("/members/:id/summary", async (c) => {
     const { year } = parse(summaryQuery, c.req.query());
-    const scope = and(eq(request.userId, c.req.param("id")), managed(request.departmentId, c.var.user))!;
-    return c.json(await summarizeYear(c.var.db, scope, year));
+    return c.json(await summarizeYear(c.var.db, eq(request.userId, c.req.param("id")), year));
   });

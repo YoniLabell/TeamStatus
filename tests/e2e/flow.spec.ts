@@ -204,7 +204,7 @@ test("לוח שנה: סטטוס לכל יום, מעבר חודש, וחסימה �
 
   await signOut(page);
   await page.goto("/login/admin");
-  await signIn(page, "dana");
+  await signIn(page, "noa");
   await expect(page.getByRole("heading", { name: "אין הרשאה" })).toBeVisible();
 });
 
@@ -225,6 +225,12 @@ test("כל המסכים: RTL, ללא גלילה אופקית ב-320px, נגיש�
   await page.goto("/login");
   await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
   await expect(page.locator("html")).toHaveAttribute("lang", "he");
+  await signIn(page, "noa");
+  await expect(page.getByRole("heading", { name: "שלום, נועה ישראלי" })).toBeVisible();
+  await check("/requests", "הבקשות שלי");
+  await check("/manage", "אין הרשאה");
+  await check("/admin/users", "אין הרשאה");
+  await signOut(page);
   await signIn(page, "dana");
   await expect(page.getByRole("heading", { name: "שלום, דנה כהן" })).toBeVisible();
 
@@ -241,7 +247,6 @@ test("כל המסכים: RTL, ללא גלילה אופקית ב-320px, נגיש�
   await check("/account", "החשבון שלי");
   await check("/account/password", "החלפת סיסמה");
   await check("/install", "הוספה למסך הבית");
-  await check("/admin/users", "אין הרשאה");
   await check("/no-such-page", "הדף לא נמצא");
   await page.goto("/manage/requests");
   await page.locator(".request-card").first().click();
@@ -254,7 +259,6 @@ test("כל המסכים: RTL, ללא גלילה אופקית ב-320px, נגיש�
   await check("/admin/calendar", "לוח שנה");
   await check("/admin/users", "משתמשים");
   await check("/admin/departments", "מחלקות");
-  // מנהל מערכת הוא גם מנהל, בלי מינוי
   await check("/manage", "ניהול בקשות");
   await expect(page.locator(".request-card", { hasText: "דנה כהן" }).first()).toBeVisible();
 
@@ -269,7 +273,7 @@ test("כל המסכים: RTL, ללא גלילה אופקית ב-320px, נגיש�
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.goto("/admin/departments");
   await page.getByRole("button", { name: "עריכה: תמיכה" }).click();
-  await expect(page.getByRole("dialog").getByLabel("דנה כהן")).toBeChecked();
+  await expect(page.getByRole("dialog").getByLabel("שם המחלקה")).toHaveValue("תמיכה");
   await expectNoSideScroll(page);
 });
 

@@ -23,8 +23,8 @@ const day = (offset) =>
 const departments = { support: randomUUID(), field: randomUUID() };
 const users = {
   admin: { name: "אדמין לדוגמה", role: "admin" },
-  dana: { name: "דנה כהן", role: "manager", member: "support", manages: ["support"] },
-  amir: { name: "אמיר לוי", role: "manager", member: "field", manages: ["field", "support"] },
+  dana: { name: "דנה כהן", role: "admin", member: "support" },
+  amir: { name: "אמיר לוי", role: "admin", member: "field" },
   noa: { name: "נועה ישראלי", role: "employee", member: "support" },
   yossi: { name: "יוסי מזרחי", role: "employee", member: "support" },
   rana: { name: "ראנה חדאד", role: "employee", member: "field" },
@@ -42,7 +42,6 @@ for (const [key, u] of Object.entries(users)) {
       VALUES ('${randomUUID()}', '${u.id}', 'credential', '${u.id}', ${quote(hash)}, ${now}, ${now});`,
   );
   if (u.member) sql.push(`INSERT INTO department_member VALUES ('${u.id}', '${departments[u.member]}');`);
-  for (const d of u.manages ?? []) sql.push(`INSERT INTO department_manager VALUES ('${departments[d]}', '${u.id}');`);
 }
 
 const addRequest = (user, type, start, end, { from = null, to = null, reason = "", decision, note = null, by } = {}) => {
@@ -75,6 +74,6 @@ executeSql(sql.join("\n"), target);
 console.log(`
 ✔ נוספו נתוני דוגמה למסד המקומי. הסיסמה של כולם: ${PASSWORD}
   admin   מנהל מערכת
-  dana    מנהלת מחלקת תמיכה
-  amir    מנהל שטח ותמיכה
+  dana    מנהלת מערכת, ממחלקת תמיכה
+  amir    מנהל מערכת, ממחלקת שטח
   noa, yossi, rana   עובדים`);

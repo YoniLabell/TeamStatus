@@ -1,5 +1,5 @@
 import { createBrowserRouter, Navigate } from "react-router";
-import { RequireRole, Root, Shell, UnexpectedError } from "./layout";
+import { RequireAdmin, Root, Shell, UnexpectedError } from "./layout";
 import { AccountPage } from "./pages/account";
 import { DepartmentsPage, UsersPage } from "./pages/admin";
 import { CalendarPage } from "./pages/calendar";
@@ -33,17 +33,12 @@ export const router = createBrowserRouter([
           { path: "/account/password", element: <ChangePasswordPage /> },
           { path: "/install", element: <InstallPage /> },
           {
-            element: <RequireRole need="manager" />,
+            element: <RequireAdmin />,
             children: [
               { path: "/manage", element: <DashboardPage /> },
               { path: "/manage/requests", element: <ManagedRequestsPage /> },
               { path: "/manage/members", element: <MembersPage /> },
               { path: "/manage/members/:id", element: <MemberHistoryPage /> },
-            ],
-          },
-          {
-            element: <RequireRole need="admin" />,
-            children: [
               { path: "/admin", element: <Navigate to="/admin/calendar" replace /> },
               { path: "/admin/calendar", element: <CalendarPage /> },
               { path: "/admin/users", element: <UsersPage /> },

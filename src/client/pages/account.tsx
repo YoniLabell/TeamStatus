@@ -5,7 +5,7 @@ import { api } from "../api";
 import { FormError, PageTitle } from "../components";
 import { ForwardIcon } from "../icons";
 import { isStandalone } from "../install";
-import { clearSession, isManager, useCurrentUser } from "../session";
+import { clearSession, useCurrentUser } from "../session";
 import { setTheme, useThemeChoice, type ThemeChoice } from "../theme";
 
 const THEMES: Record<ThemeChoice, string> = { auto: "לפי המכשיר", light: "בהיר", dark: "כהה" };
@@ -39,12 +39,6 @@ export function AccountPage() {
           <dt>מחלקה</dt>
           <dd>{me.department?.name ?? "לא שויכה מחלקה"}</dd>
         </div>
-        {isManager(me) && (me.role === "admin" || me.managedDepartments.length > 0) && (
-          <div>
-            <dt>בניהולך</dt>
-            <dd>{me.role === "admin" ? "כל המחלקות" : me.managedDepartments.map((d) => d.name).join(", ")}</dd>
-          </div>
-        )}
       </dl>
       <fieldset className="card type-picker">
         <legend className="visually-hidden">מראה</legend>

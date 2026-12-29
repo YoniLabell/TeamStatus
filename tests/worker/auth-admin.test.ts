@@ -153,24 +153,23 @@ describe("ניהול משתמשים ומחלקות", () => {
     expect((await client.call("GET", "/requests")).status).toBe(401);
   });
 
-  it("הורדת תפקיד מנהל תקפה מיד ומסירה שיוכים", async () => {
-    const user = await makeUser("מנהל", "manager", { memberOf: dep, manages: [dep] });
+  it("הורדת תפקיד הניהול תקפה מיד", async () => {
+    const user = await makeUser("מנהל", "admin", { memberOf: dep });
     const client = await login(user);
     expect((await client.call("GET", "/manager/dashboard")).status).toBe(200);
     await update(user.id, { name: user.name, role: "employee", departmentId: dep, active: true });
     expect((await client.call("GET", "/manager/dashboard")).status).toBe(403);
-    expect((await client.call("GET", "/me")).body.managedDepartments).toEqual([]);
+    expect((await client.call("GET", "/me")).body.role).toBe("employee");
   });
 
   it("מעבר מחלקה מעביר בקשות ממתינות בלבד, עם audit", async () => {
     const target = await makeDepartment("יעד");
     const user = await makeUser("עובר", "employee", { memberOf: dep });
-    const boss = await login(await makeUser("מנהלת יעד", "manager", { manages: [target] }));
     const client = await login(user);
     const r = await submit(client);
-    expect((await boss.call("GET", `/requests/${r.id}`)).status).toBe(404);
+    expect(r.department.id).toBe(dep);
     await update(user.id, { name: user.name, role: "employee", departmentId: target, active: true });
-    expect((await boss.call("GET", `/requests/${r.id}`)).body).toMatchObject({ canDecide: true, version: 2 });
+    expect((await admin.call("GET", `/requests/${r.id}`)).body).toMatchObject({ department: { id: target }, version: 2 });
     expect(await auditActions(r.id)).toEqual(["created", "transferred"]);
   });
 
@@ -194,29 +193,28 @@ describe("ניהול משתמשים ומחלקות", () => {
     // שני אדמינים שמסירים זה את זה במקביל
     const second = await makeUser("אדמין ב", "admin");
     const other = await login(second);
+    await env.DB.prepare("update user set role = 'employee' where role = 'admin' and id not in (?, ?)").bind(adminUser.id, second.id).run();
     await Promise.all([
       update(second.id, { ...self, name: "ב" }),
       other.call("PUT", `/admin/users/${adminUser.id}`, { ...self, username: adminUser.email }),
     ]);
     const n = await env.DB.prepare("select count(*) n from user where role='admin' and banned=0").first<number>("n");
-    expect(n).toBeGreaterThanOrEqual(1);
+    expect(n).toBe(1);
     await env.DB.prepare("update user set role='admin', banned=0 where id=?").bind(adminUser.id).run();
   });
 
-  it("מחלקה: יצירה, שם כפול, מינוי מנהלים והשבתה", async () => {
+  it("מחלקה: יצירה, שם כפול, שינוי שם והשבתה", async () => {
     const created = await admin.call("POST", "/admin/departments", { name: "מחלקה חדשה" });
     expect(created.status).toBe(201);
     expect((await admin.call("POST", "/admin/departments", { name: "מחלקה חדשה" })).status).toBe(400);
-    const manager = await makeUser("מנהלת", "manager");
-    const plain = await makeUser("עובד", "employee", { memberOf: created.body.id });
-    const put = (managerIds: string[], active = true) =>
-      admin.call("PUT", `/admin/departments/${created.body.id}`, { name: "מחלקה חדשה", active, managerIds });
-    expect((await put([plain.id])).status).toBe(400);
-    expect((await put([manager.id])).status).toBe(200);
-    expect((await put([manager.id], false)).body.error.code).toBe("DEPARTMENT_NOT_EMPTY");
+    await makeUser("עובד", "employee", { memberOf: created.body.id });
+    const put = (name: string, active = true) =>
+      admin.call("PUT", `/admin/departments/${created.body.id}`, { name, active });
+    expect((await put("שם מעודכן")).status).toBe(200);
+    expect((await put("שם מעודכן", false)).body.error.code).toBe("DEPARTMENT_NOT_EMPTY");
     const list = await admin.call("GET", "/admin/departments");
     expect(list.body.items.find((d: any) => d.id === created.body.id)).toMatchObject({
-      active: true, memberCount: 1, managers: [{ id: manager.id }],
+      name: "שם מעודכן", active: true, memberCount: 1,
     });
   });
 
@@ -231,12 +229,13 @@ describe("ניהול משתמשים ומחלקות", () => {
     expect((await create({ departmentId: null })).body.error.fields.departmentId).toBeTruthy();
     expect((await create({ departmentId: "nope" })).body.error.fields.departmentId).toBeTruthy();
     expect((await create({ role: "root" })).status).toBe(400);
+    expect((await create({ role: "manager" })).status).toBe(400);
   });
 
   it("תשובות הניהול אינן כוללות שדות הזדהות", async () => {
     const list = await admin.call("GET", "/admin/users");
     expect(Object.keys(list.body.items[0]).sort()).toEqual(
-      ["active", "awaitingApproval", "department", "id", "managedDepartments", "mustChangePassword", "name", "role", "username"],
+      ["active", "awaitingApproval", "department", "id", "mustChangePassword", "name", "role", "username"],
     );
   });
 });

@@ -91,6 +91,7 @@ function buildAuth(env: Env, origin: string) {
       admin({
         defaultRole: "employee",
         adminRoles: ["admin"],
+        // manager: תפקיד שבוטל, שעשוי עוד להופיע במסד. אין לו הרשאות.
         roles: { employee: userAc, manager: userAc, admin: adminAc },
       }),
     ],

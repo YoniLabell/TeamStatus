@@ -51,7 +51,7 @@ export function useCurrentUser(): Me {
   return data;
 }
 
-export const isManager = (me: Me) => me.role !== "employee";
+export const isAdmin = (me: Me) => me.role === "admin";
 
 /** מאפשר חזרה רק לנתיב פנימי באתר */
 export function safeNext(value: string | null): string {
