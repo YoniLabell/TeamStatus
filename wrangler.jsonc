@@ -1,0 +1,32 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "team-status",
+  "main": "src/worker/index.ts",
+  // מתאריך 2026-08-04 תאימות Node.js (הנדרשת ל-Better Auth) פעילה כברירת מחדל
+  "compatibility_date": "2026-12-15",
+  "assets": {
+    // ניווט ישיר לקישור פנימי מחזיר index.html; כל /api/* מגיע תמיד ל-Worker
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "team-status",
+      // מזהה בלבד, לא סוד. החליפו במזהה שמוחזר מ-`npx wrangler d1 create team-status`
+      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // גיבוב סיסמאות רץ ב-Durable Object, שמכסת ה-CPU המתועדת שלו גבוהה משל Worker רגיל (ראו README)
+  "durable_objects": {
+    "bindings": [{ "name": "PASSWORD_HASHER", "class_name": "PasswordHasher" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["PasswordHasher"] }],
+  // שכבת הגבלה לפי חשבון, בנוסף להגבלה לפי IP של Better Auth
+  "ratelimits": [
+    { "name": "LOGIN_LIMITER", "namespace_id": "2001", "simple": { "limit": 10, "period": 60 } }
+  ],
+  "secrets": { "required": ["BETTER_AUTH_SECRET"] },
+  "observability": { "enabled": true }
+}

@@ -1,0 +1,213 @@
+import { AxeBuilder } from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+import { expectNoSideScroll, inDays, signIn, signOut } from "./helpers";
+
+// כל פרויקט (דפדפן) משתמש בתאריכים משלו, כי המסד משותף
+const base = (project: string) => (project === "iphone" ? 60 : 40);
+
+test("הזרימה המרכזית: הגשה, עריכה, דחייה עם הערה, וצפייה בהחלטה", async ({ page }, info) => {
+  const start = inDays(base(info.project.name));
+  const end = inDays(base(info.project.name) + 1);
+  await page.goto("/");
+  await signIn(page, "noa");
+  await page.getByRole("link", { name: "בקשה חדשה" }).click();
+  await expect(page.getByRole("heading", { name: "בקשה חדשה" })).toBeFocused();
+
+  // ולידציה: איחור בלי שעה וסיבה
+  await page.getByRole("button", { name: "שליחת הבקשה" }).click();
+  await expect(page.getByText("יש להזין שעת הגעה צפויה")).toBeVisible();
+  await expect(page.getByLabel("שעת הגעה צפויה")).toBeFocused();
+
+  await page.getByRole("radio", { name: "חופשה" }).check();
+  await page.getByLabel("מתאריך").fill(start);
+  await page.getByLabel("עד תאריך (כולל)").fill(end);
+  await page.getByLabel("סיבה קצרה").fill("חתונה של אחותי");
+  await expectNoSideScroll(page);
+  await page.getByRole("button", { name: "שליחת הבקשה" }).click();
+  await expect(page.getByText("הבקשה נשמרה וממתינה לאישור")).toBeVisible();
+  await expect(page.getByText("ממתין לאישור", { exact: true })).toBeVisible();
+  const url = page.url();
+  expect(url).toMatch(/\/requests\/[\w-]{36}$/);
+
+  await page.getByRole("link", { name: "עריכה" }).click();
+  await page.getByLabel("סיבה קצרה").fill("חתונה של אחותי בצפון");
+  await page.getByRole("button", { name: "שמירת השינויים" }).click();
+  await expect(page.getByText("הבקשה נערכה")).toBeVisible();
+  await signOut(page);
+
+  // מנהלת נכנסת ישירות לקישור הפנימי, מתחברת וחוזרת אליו
+  await page.goto(url);
+  await expect(page).toHaveURL(/\/login\?next=/);
+  await signIn(page, "dana");
+  await expect(page).toHaveURL(url);
+  await page.getByRole("button", { name: "דחייה" }).click();
+  await expect(page.getByText("בדחייה יש לכתוב הערה")).toBeVisible();
+  await page.getByLabel("הערה למגיש").fill("אין כיסוי בתאריכים האלה");
+  await page.getByRole("button", { name: "דחייה" }).click();
+  await expect(page.getByRole("heading", { name: "הבקשה נדחתה" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "אישור" })).toHaveCount(0);
+  await signOut(page);
+
+  await page.goto(url);
+  await signIn(page, "noa");
+  await expect(page.locator(".decision")).toContainText("אין כיסוי בתאריכים האלה");
+  await expect(page.locator(".decision")).toContainText("דנה כהן");
+  await expect(page.getByRole("link", { name: "עריכה" })).toHaveCount(0);
+});
+
+test("שני מנהלים: השני מקבל הודעה ורואה את ההחלטה שהתקבלה", async ({ browser, baseURL }, info) => {
+  const open = async (user: string) => {
+    const page = await (await browser.newContext({ ...info.project.use, baseURL })).newPage();
+    await page.goto("/login");
+    await signIn(page, user);
+    await expect(page.getByRole("heading", { name: /^שלום/ })).toBeVisible();
+    return page;
+  };
+  const employee = await open("yossi");
+  await employee.goto("/requests/new");
+  await employee.getByRole("radio", { name: "יציאה מוקדמת" }).check();
+  await employee.getByLabel("תאריך").fill(inDays(base(info.project.name)));
+  await employee.getByLabel("שעת יציאה מבוקשת").fill("15:00");
+  await employee.getByLabel("סיבה קצרה").fill("רופא");
+  await employee.getByRole("button", { name: "שליחת הבקשה" }).click();
+  await expect(employee.getByText("יציאה ב־15:00")).toBeVisible();
+
+  const [first, second] = [await open("dana"), await open("amir")];
+  for (const page of [first, second]) {
+    await page.goto(employee.url());
+    await expect(page.getByRole("button", { name: "אישור" })).toBeVisible();
+  }
+  await first.getByRole("button", { name: "אישור" }).click();
+  await expect(first.getByRole("heading", { name: "הבקשה אושרה" })).toBeVisible();
+  await second.getByLabel("הערה למגיש").fill("לא");
+  await second.getByRole("button", { name: "דחייה" }).click();
+  await expect(second.getByText("הבקשה השתנתה בינתיים")).toBeVisible();
+  await expect(second.getByRole("heading", { name: "הבקשה אושרה" })).toBeVisible();
+});
+
+test("ניתוק רשת: הבקשה אינה מוצגת כשמורה, וניסיון חוזר אינו יוצר כפילות", async ({ page, context }, info) => {
+  await page.goto("/requests/new");
+  await signIn(page, "rana");
+  await page.getByRole("radio", { name: "חופשה" }).check();
+  await page.getByLabel("מתאריך").fill(inDays(base(info.project.name)));
+  await page.getByLabel("סיבה קצרה").fill("מנוחה");
+
+  await context.setOffline(true);
+  await expect(page.getByText("אין חיבור לאינטרנט")).toBeVisible();
+  await page.getByRole("button", { name: "שליחת הבקשה" }).click();
+  await expect(page.getByText("לא התקבל אישור מהשרת")).toBeVisible();
+  await expect(page).toHaveURL(/\/requests\/new$/);
+  await context.setOffline(false);
+
+  // השרת שומר, אבל התשובה אובדת בדרך
+  await page.route("**/api/requests", async (route) => {
+    await route.fetch();
+    await route.abort();
+  });
+  await page.getByRole("button", { name: "שליחת הבקשה" }).click();
+  await expect(page.getByText("לא התקבל אישור מהשרת")).toBeVisible();
+  await page.unroute("**/api/requests");
+  await page.getByRole("button", { name: "שליחת הבקשה" }).click();
+  await expect(page.getByText("הבקשה נשמרה וממתינה לאישור")).toBeVisible();
+
+  await page.goto(`/requests?type=vacation&from=${inDays(base(info.project.name))}&to=${inDays(base(info.project.name))}`);
+  await expect(page.locator(".request-card")).toHaveCount(1);
+
+  await page.locator(".request-card").click();
+  await page.getByRole("button", { name: "ביטול הבקשה" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "ביטול הבקשה" }).click();
+  await expect(page.getByText("בוטל", { exact: true })).toBeVisible();
+});
+
+test("אדמין: יצירת משתמש, סיסמה זמנית, החלפה חובה והשבתה", async ({ page, browser, baseURL }, info) => {
+  const email = `new-${info.project.name}@example.test`;
+  const name = `עובד חדש ${info.project.name}`;
+  await page.goto("/admin/users");
+  await signIn(page, "admin");
+  await page.getByRole("button", { name: "משתמש חדש" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("שם").fill(name);
+  await dialog.getByLabel("מייל").fill(email);
+  await dialog.getByLabel("מחלקה").selectOption({ label: "שטח" });
+  await dialog.getByRole("button", { name: "יצירת משתמש" }).click();
+  const temporary = (await dialog.locator("code").textContent())!;
+  await expectNoSideScroll(page);
+  await dialog.getByRole("button", { name: "סגירה" }).click();
+
+  const user = await (await browser.newContext({ ...info.project.use, baseURL })).newPage();
+  await user.goto("/requests");
+  await signIn(user, `new-${info.project.name}`, temporary);
+  await expect(user.getByRole("heading", { name: "בחירת סיסמה חדשה" })).toBeVisible();
+  await user.getByLabel("הסיסמה הזמנית").fill(temporary);
+  await user.getByLabel("סיסמה חדשה", { exact: true }).fill("my-own-password-1");
+  await user.getByLabel("הסיסמה החדשה שוב").fill("my-own-password-1");
+  await user.getByRole("button", { name: "החלפת סיסמה" }).click();
+  await expect(user.getByRole("heading", { name: "הבקשות שלי" })).toBeVisible();
+
+  await page.getByRole("button", { name: `עריכה: ${name}` }).click();
+  await dialog.getByLabel("משתמש פעיל").uncheck();
+  await dialog.getByRole("button", { name: "שמירה" }).click();
+  await expect(page.locator(".user-card", { hasText: name })).toContainText("מושבת");
+  await user.reload();
+  await expect(user.getByRole("heading", { name: "כניסה" })).toBeVisible();
+});
+
+test("כל המסכים: RTL, ללא גלילה אופקית ב-320px, נגישות וניווט ישיר", async ({ page }) => {
+  test.setTimeout(90_000);
+  const check = async (path: string, heading: string | RegExp) => {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+    await expect(page.locator(".spinner")).toHaveCount(0);
+    await expectNoSideScroll(page);
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    expect(violations.map((v) => `${path}: ${v.id} ${v.nodes[0]?.html}`)).toEqual([]);
+  };
+  await page.setViewportSize({ width: 320, height: 568 });
+  await check("/login", "כניסה");
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  await expect(page.locator("html")).toHaveAttribute("lang", "he");
+  await signIn(page, "dana");
+  await expect(page.getByRole("heading", { name: "שלום, דנה כהן" })).toBeVisible();
+
+  await check("/", /^שלום/);
+  await check("/requests", "הבקשות שלי");
+  await check("/requests/new", "בקשה חדשה");
+  await check("/manage", "ניהול בקשות");
+  await check("/manage/requests?status=approved", "בקשות הצוות");
+  await check("/manage/members", "אנשי הצוות");
+  await check("/account", "החשבון שלי");
+  await check("/account/password", "החלפת סיסמה");
+  await check("/install", "הוספה למסך הבית");
+  await check("/admin/users", "אין הרשאה");
+  await check("/no-such-page", "הדף לא נמצא");
+  await page.goto("/manage/requests");
+  await page.locator(".request-card").first().click();
+  await expect(page.getByRole("heading", { name: "היסטוריה" })).toBeVisible();
+  await expectNoSideScroll(page);
+
+  await signOut(page);
+  await signIn(page, "admin");
+  await expect(page.getByRole("heading", { name: /^שלום/ })).toBeVisible();
+  await check("/admin/users", "משתמשים");
+  await check("/admin/departments", "מחלקות");
+  await page.getByRole("button", { name: "עריכה: תמיכה" }).click();
+  await expect(page.getByRole("dialog").getByLabel("דנה כהן")).toBeChecked();
+  await expectNoSideScroll(page);
+});
+
+test("התקנה וכותרות: manifest, אייקונים, headers ואין service worker", async ({ page, request }) => {
+  const document = await request.get("/some/deep/link", { headers: { "sec-fetch-mode": "navigate" } });
+  expect(document.status()).toBe(200);
+  expect(document.headers()["content-security-policy"]).toContain("frame-ancestors 'none'");
+  const api = await request.get("/api/nope", { headers: { "sec-fetch-mode": "navigate" } });
+  expect(api.headers()["content-type"]).toContain("application/json");
+  expect(api.headers()["cache-control"]).toBe("no-store");
+
+  const manifest = (await (await request.get("/manifest.webmanifest")).json()) as { display: string; icons: { src: string }[] };
+  expect(manifest.display).toBe("standalone");
+  for (const src of [...manifest.icons.map((i) => i.src), "/apple-touch-icon.png"]) {
+    expect((await request.get(src)).headers()["content-type"], src).toBe("image/png");
+  }
+  await page.goto("/login");
+  expect(await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)).toBe(0);
+});

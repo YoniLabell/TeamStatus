@@ -1,0 +1,5 @@
+# העתיקו את הקובץ אל .dev.vars (הוא לא נכנס ל-Git) והחליפו את הערך.
+# יצירת ערך אקראי:  openssl rand -base64 32
+# זהו סוד לפיתוח מקומי בלבד. ל-production הגדירו ערך אחר עם:
+#   npx wrangler secret put BETTER_AUTH_SECRET
+BETTER_AUTH_SECRET=replace-me-with-a-random-value-of-32-chars-or-more

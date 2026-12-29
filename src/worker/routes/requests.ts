@@ -1,0 +1,49 @@
+import { eq } from "drizzle-orm";
+import { Hono } from "hono";
+import { request } from "../db/schema";
+import type { AppEnv } from "../env";
+import { parse } from "../lib/errors";
+import {
+  cancelBody,
+  cancelRequest,
+  createBody,
+  createRequest,
+  decideRequest,
+  decisionBody,
+  editBody,
+  editRequest,
+  getRequestDetail,
+  listQuery,
+  listRequests,
+} from "../lib/requests";
+
+export const requestRoutes = new Hono<AppEnv>()
+  // תמיד רק הבקשות של המשתמש המחובר
+  .get("/", async (c) => {
+    const query = parse(listQuery, c.req.query());
+    return c.json(await listRequests(c.var.db, eq(request.userId, c.var.user.id), query));
+  })
+  .post("/", async (c) => {
+    const body = parse(createBody, await c.req.json());
+    const { id, created } = await createRequest(c.var.db, c.var.user.id, body);
+    return c.json(await getRequestDetail(c.var.db, id, c.var.user.id), created ? 201 : 200);
+  })
+  .get("/:id", async (c) =>
+    c.json(await getRequestDetail(c.var.db, c.req.param("id"), c.var.user.id)),
+  )
+  .put("/:id", async (c) => {
+    const id = c.req.param("id");
+    await editRequest(c.var.db, id, c.var.user.id, parse(editBody, await c.req.json()));
+    return c.json(await getRequestDetail(c.var.db, id, c.var.user.id));
+  })
+  .post("/:id/cancel", async (c) => {
+    const id = c.req.param("id");
+    const { version } = parse(cancelBody, await c.req.json());
+    await cancelRequest(c.var.db, id, c.var.user.id, version);
+    return c.json(await getRequestDetail(c.var.db, id, c.var.user.id));
+  })
+  .post("/:id/decision", async (c) => {
+    const id = c.req.param("id");
+    await decideRequest(c.var.db, id, c.var.user.id, parse(decisionBody, await c.req.json()));
+    return c.json(await getRequestDetail(c.var.db, id, c.var.user.id));
+  });
