@@ -17,7 +17,7 @@ import {
 } from "../../shared/request-rules";
 import { writeBatch, type Db } from "../db/client";
 import { auditLog, department, request, user } from "../db/schema";
-import { isActiveAdmin } from "./access";
+import { isActiveAdmin, isActiveViewer } from "./access";
 import { AppError, conflict, forbidden, invalid, notFound } from "./errors";
 
 /* ---------- קלט ---------- */
@@ -159,21 +159,20 @@ export async function summarizeYear(db: Db, scope: SQL, year: number): Promise<Y
   return { year, rows };
 }
 
-/** הבקשה נגישה רק למגיש ולמנהלי מערכת. לכל השאר היא "לא קיימת". */
+/** הבקשה נגישה רק למגיש ולמנהלי מערכת ומפקחים. לכל השאר היא "לא קיימת". */
 export async function getRequestDetail(db: Db, id: string, viewerId: string): Promise<RequestDetail> {
-  const viewerIsAdmin = isActiveAdmin(viewerId);
   const [row] = await db
     .select({
       ...summaryColumns,
       decidedAt: request.decidedAt,
       decisionNote: request.decisionNote,
       decidedByName: sql<string | null>`(select name from user where id = ${request.decidedBy})`,
-      canManage: sql<number>`${viewerIsAdmin}`,
+      canManage: sql<number>`${isActiveAdmin(viewerId)}`,
     })
     .from(request)
     .innerJoin(user, eq(user.id, request.userId))
     .innerJoin(department, eq(department.id, request.departmentId))
-    .where(and(eq(request.id, id), or(eq(request.userId, viewerId), viewerIsAdmin)));
+    .where(and(eq(request.id, id), or(eq(request.userId, viewerId), isActiveViewer(viewerId))));
   if (!row) throw notFound();
 
   const history = await db

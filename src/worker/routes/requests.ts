@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
-import { toRole } from "../../shared/constants";
 import { request } from "../db/schema";
 import type { AppEnv } from "../env";
-import { AppError, parse } from "../lib/errors";
+import { toRole } from "../lib/access";
+import { AppError, forbidden, parse } from "../lib/errors";
 import { notifyAdminsOfRequest, notifyRequesterOfDecision } from "../lib/push";
 import {
   cancelBody,
@@ -29,7 +29,7 @@ export const requestRoutes = new Hono<AppEnv>()
   })
   /** מנהל מערכת מאשר בקשות ואינו מגיש. בקשות שהגיש לפני שמונה נשארות, ואפשר לבטל אותן. */
   .post("/", async (c) => {
-    if (toRole(c.var.user.role) === "admin") {
+    if (toRole(c.var.user) === "admin") {
       throw new AppError(403, "ADMIN_CANNOT_REQUEST", "מנהל מערכת לא מגיש בקשות");
     }
     const body = parse(createBody, await c.req.json());
@@ -56,6 +56,8 @@ export const requestRoutes = new Hono<AppEnv>()
     return c.json(await getRequestDetail(c.var.db, id, c.var.user.id));
   })
   .post("/:id/decision", async (c) => {
+    // ההרשאה עצמה נבדקת שוב בתוך השאילתה. כאן רק תשובה ברורה למפקח, שרואה את הבקשה.
+    if (toRole(c.var.user) === "supervisor") throw forbidden();
     const id = c.req.param("id");
     await decideRequest(c.var.db, id, c.var.user.id, parse(decisionBody, await c.req.json()));
     const detail = await getRequestDetail(c.var.db, id, c.var.user.id);

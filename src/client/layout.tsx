@@ -1,11 +1,11 @@
 import { useEffect, type ReactNode } from "react";
 import { Link, Navigate, NavLink, Outlet, ScrollRestoration, useLocation } from "react-router";
 import { LoadError, Loading, PageTitle } from "./components";
-import { CalendarIcon, HomeIcon, InboxIcon, ListIcon, MoonIcon, OfflineIcon, PersonIcon, SunIcon } from "./icons";
+import { CalendarIcon, ClockIcon, HomeIcon, InboxIcon, ListIcon, MoonIcon, OfflineIcon, PersonIcon, SunIcon } from "./icons";
 import { useOnline } from "./install";
 import { ChangePasswordPage } from "./pages/login";
 import { syncPush } from "./push";
-import { isAdmin, useCurrentUser, useMe } from "./session";
+import { canViewAll, isAdmin, submitsRequests, useCurrentUser, useMe } from "./session";
 import { setTheme, useIsDark } from "./theme";
 
 export function Root() {
@@ -68,10 +68,16 @@ export function Shell() {
   }
 
   const items = [
-    ...(isAdmin(me)
+    ...(submitsRequests(me)
       ? [
-          { to: "/manage", end: true, match: "/manage/members", label: "ניהול", Icon: InboxIcon },
-          { to: "/manage/requests", label: "היסטוריה", Icon: ListIcon },
+          { to: "/", label: "בית", Icon: HomeIcon, end: true },
+          { to: "/requests", label: "הבקשות שלי", Icon: ListIcon },
+        ]
+      : []),
+    ...(canViewAll(me)
+      ? [
+          { to: "/manage", end: true, match: "/manage/members", label: isAdmin(me) ? "ניהול" : "צפייה", Icon: InboxIcon },
+          { to: "/manage/requests", label: "היסטוריה", Icon: submitsRequests(me) ? ClockIcon : ListIcon },
           {
             to: "/admin/calendar",
             match: "/admin",
@@ -80,10 +86,7 @@ export function Shell() {
             badge: me.pendingRegistrations,
           },
         ]
-      : [
-          { to: "/", label: "בית", Icon: HomeIcon, end: true },
-          { to: "/requests", label: "הבקשות שלי", Icon: ListIcon },
-        ]),
+      : []),
     { to: "/account", label: "החשבון שלי", Icon: PersonIcon },
   ];
   return (
@@ -137,20 +140,20 @@ interface NavItem {
   badge?: number;
 }
 
-/** מנהל מערכת אינו מגיש בקשות, ולכן מסכי העובד מפנים אותו למסכי הניהול */
-export function EmployeeOnly({ adminTo, children }: { adminTo: string; children: ReactNode }) {
-  return isAdmin(useCurrentUser()) ? <Navigate to={adminTo} replace /> : children;
+/** מי שאינו מגיש בקשות מופנה ממסכי ההגשה למסכי הצפייה */
+export function SubmitterOnly({ otherwise, children }: { otherwise: string; children: ReactNode }) {
+  return submitsRequests(useCurrentUser()) ? children : <Navigate to={otherwise} replace />;
 }
 
 /** נוחות בלבד. ההרשאה עצמה נאכפת בשרת בכל קריאה. */
-export function RequireAdmin() {
+export function RequireViewer() {
   const me = useCurrentUser();
-  if (isAdmin(me)) return <Outlet />;
+  if (canViewAll(me)) return <Outlet />;
   return (
     <>
       <PageTitle>אין הרשאה</PageTitle>
       <div className="state">
-        <p>המסך הזה זמין רק למנהלי מערכת.</p>
+        <p>המסך הזה זמין רק למנהלי מערכת ולמפקחים.</p>
         <Link to="/" className="button">
           לדף הבית
         </Link>

@@ -1,5 +1,5 @@
 import { createBrowserRouter, Navigate } from "react-router";
-import { EmployeeOnly, RequireAdmin, Root, Shell, UnexpectedError } from "./layout";
+import { SubmitterOnly, RequireViewer, Root, Shell, UnexpectedError } from "./layout";
 import { AccountPage } from "./pages/account";
 import { DepartmentsPage, UsersPage } from "./pages/admin";
 import { CalendarPage } from "./pages/calendar";
@@ -25,16 +25,16 @@ export const router = createBrowserRouter([
       {
         element: <Shell />,
         children: [
-          { path: "/", element: <EmployeeOnly adminTo="/manage"><HomePage /></EmployeeOnly> },
-          { path: "/requests", element: <EmployeeOnly adminTo="/manage/requests"><MyRequestsPage /></EmployeeOnly> },
-          { path: "/requests/new", element: <EmployeeOnly adminTo="/manage"><NewRequestPage /></EmployeeOnly> },
+          { path: "/", element: <SubmitterOnly otherwise="/manage"><HomePage /></SubmitterOnly> },
+          { path: "/requests", element: <SubmitterOnly otherwise="/manage/requests"><MyRequestsPage /></SubmitterOnly> },
+          { path: "/requests/new", element: <SubmitterOnly otherwise="/manage"><NewRequestPage /></SubmitterOnly> },
           { path: "/requests/:id", element: <RequestDetailPage /> },
           { path: "/requests/:id/edit", element: <EditRequestPage /> },
           { path: "/account", element: <AccountPage /> },
           { path: "/account/password", element: <ChangePasswordPage /> },
           { path: "/install", element: <InstallPage /> },
           {
-            element: <RequireAdmin />,
+            element: <RequireViewer />,
             children: [
               { path: "/manage", element: <DashboardPage /> },
               { path: "/manage/requests", element: <ManagedRequestsPage /> },

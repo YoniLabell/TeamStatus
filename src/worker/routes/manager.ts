@@ -1,21 +1,21 @@
 import { and, asc, count, eq, gte, lte, ne, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import type { ManagerDashboard, Member, MemberProfile } from "../../shared/api-types";
-import { toRole } from "../../shared/constants";
 import { todayInIsrael } from "../../shared/dates";
 import { emailToUsername } from "../../shared/username";
 import { department, departmentMember, request, user } from "../db/schema";
 import type { AppEnv } from "../env";
-import { isAwaitingApproval, requesterExists } from "../lib/access";
+import { isAwaitingApproval, requesterExists, toRole } from "../lib/access";
 import { notFound, parse } from "../lib/errors";
-import { requireRole } from "../lib/middleware";
+import { adminWrites, requireRole } from "../lib/middleware";
 import { listQuery, listRequests, summarizeYear, summaryQuery } from "../lib/requests";
 
 /** כל המחלקות. ההשוואה לרשימה, ולא "ללא תנאי", מאפשרת שימוש באינדקס לפי מחלקה. */
 const anyDepartment = sql`${request.departmentId} in (select id from department)`;
 
 export const managerRoutes = new Hono<AppEnv>()
-  .use(requireRole("admin"))
+  .use(requireRole("supervisor", "admin"))
+  .use(adminWrites)
   .get("/dashboard", async (c) => {
     const { db, user: me } = c.var;
     const today = todayInIsrael();
@@ -64,6 +64,7 @@ export const managerRoutes = new Hono<AppEnv>()
         email: user.email,
         banned: user.banned,
         role: user.role,
+        banReason: user.banReason,
         departmentId: department.id,
         departmentName: department.name,
         pendingCount: sql<number>`(select count(*) from request r
@@ -75,9 +76,9 @@ export const managerRoutes = new Hono<AppEnv>()
       .where(sql`not ${isAwaitingApproval}`)
       .orderBy(asc(department.name), asc(user.name), asc(user.id))
       .limit(500);
-    const items: Member[] = rows.map(({ banned, email, role, departmentId, departmentName, ...row }) => ({
+    const items: Member[] = rows.map(({ banned, banReason, email, role, departmentId, departmentName, ...row }) => ({
       ...row,
-      role: toRole(role),
+      role: toRole({ role, banReason }),
       username: emailToUsername(email),
       active: !banned,
       department: { id: departmentId, name: departmentName },

@@ -8,7 +8,7 @@ import type {
   AdminUserPage,
   CalendarEntry,
 } from "../../shared/api-types";
-import { LIMITS, ROLES, toRole } from "../../shared/constants";
+import { LIMITS, ROLES } from "../../shared/constants";
 import { addDays, addMonths, isValidMonth, todayInIsrael } from "../../shared/dates";
 import {
   emailToUsername,
@@ -19,9 +19,9 @@ import {
 import { writeBatch, type Db } from "../db/client";
 import { department, departmentMember, request, user } from "../db/schema";
 import type { AppEnv } from "../env";
-import { AWAITING_APPROVAL, DELETED, isActiveAdmin, isAwaitingApproval, isDeleted, requesterExists } from "../lib/access";
+import { AWAITING_APPROVAL, DELETED, fromRole, isActiveAdmin, isAwaitingApproval, isDeleted, requesterExists, toRole } from "../lib/access";
 import { AppError, invalid, notFound, parse } from "../lib/errors";
-import { requireRole } from "../lib/middleware";
+import { adminWrites, requireRole } from "../lib/middleware";
 import { temporaryPassword } from "../lib/temporary-password";
 import { usernameField, usernameTaken } from "../lib/username";
 
@@ -85,6 +85,7 @@ async function loadUsers(db: Db, where: ReturnType<typeof and>, limit: number, o
       name: user.name,
       email: user.email,
       role: user.role,
+      banReason: user.banReason,
       banned: user.banned,
       awaitingApproval: isAwaitingApproval,
       mustChangePassword: user.mustChangePassword,
@@ -100,9 +101,9 @@ async function loadUsers(db: Db, where: ReturnType<typeof and>, limit: number, o
     .limit(limit)
     .offset(offset);
   return rows.map(
-    ({ banned, email, role, awaitingApproval, departmentId, departmentName, ...row }): AdminUser => ({
+    ({ banned, banReason, email, role, awaitingApproval, departmentId, departmentName, ...row }): AdminUser => ({
       ...row,
-      role: toRole(role),
+      role: toRole({ role, banReason }),
       username: emailToUsername(email),
       active: !banned,
       awaitingApproval: Boolean(awaitingApproval),
@@ -118,7 +119,8 @@ async function getUser(db: Db, userId: string) {
 }
 
 export const adminRoutes = new Hono<AppEnv>()
-  .use(requireRole("admin"))
+  .use(requireRole("supervisor", "admin"))
+  .use(adminWrites)
 
   .get("/users", async (c) => {
     const { q, page } = parse(usersQuery, c.req.query());
@@ -150,6 +152,7 @@ export const adminRoutes = new Hono<AppEnv>()
     if (taken) throw usernameTaken();
 
     const password = temporaryPassword();
+    const stored = fromRole(body.role);
     // Better Auth יוצר את המשתמש והסיסמה. המשתמש נולד מושבת ומופעל רק יחד עם השיוך וה-audit,
     // כך שכשל באמצע לעולם אינו משאיר חשבון פעיל ולא מתועד.
     const { user: created } = await auth.api.createUser({
@@ -157,14 +160,14 @@ export const adminRoutes = new Hono<AppEnv>()
         email,
         name: body.name,
         password,
-        role: body.role,
+        role: stored.role,
         data: { banned: true, mustChangePassword: true },
       },
     });
     const now = Date.now();
     const details = JSON.stringify({ role: body.role, departmentId: body.departmentId });
     await writeBatch(db, [
-      sql`update user set banned = 0, updated_at = ${now} where id = ${created.id}`,
+      sql`update user set banned = 0, ban_reason = ${stored.banReason}, updated_at = ${now} where id = ${created.id}`,
       sql`insert into department_member (user_id, department_id)
         select ${created.id}, id from department where id = ${body.departmentId}`,
       sql`insert into audit_log (id, actor_id, entity_type, entity_id, action, details, created_at)
@@ -208,6 +211,7 @@ export const adminRoutes = new Hono<AppEnv>()
       },
       after: body,
     });
+    const stored = fromRole(body.role);
     const staysAdmin = body.role === "admin" && body.active ? 1 : 0;
     const statements = [
       // התנאי מונע משני מנהלי מערכת להסיר זה את זה באותו רגע
@@ -217,8 +221,8 @@ export const adminRoutes = new Hono<AppEnv>()
         where u.id = ${userId} and u.ban_reason is not ${DELETED} and (${staysAdmin} = 1 or exists (
           select 1 from user a where a.role = 'admin' and a.banned = 0 and a.id <> ${userId}))`,
       sql`
-        update user set name = ${body.name}, email = ${usernameToEmail(body.username)}, role = ${body.role}, banned = ${body.active ? 0 : 1},
-          ban_reason = null, updated_at = ${now} where id = ${userId} and ${applied}`,
+        update user set name = ${body.name}, email = ${usernameToEmail(body.username)}, role = ${stored.role}, banned = ${body.active ? 0 : 1},
+          ban_reason = ${stored.banReason}, updated_at = ${now} where id = ${userId} and ${applied}`,
       // השבתה מבטלת מיד את כל ה-sessions הקיימים
       sql`delete from session where user_id = ${userId} and ${body.active ? 0 : 1} = 1 and ${applied}`,
       sql`delete from department_member where user_id = ${userId} and ${applied}`,

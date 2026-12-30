@@ -18,7 +18,7 @@ import {
   useToast,
 } from "../components";
 import { PlusIcon } from "../icons";
-import { queryClient, useCurrentUser } from "../session";
+import { isAdmin, queryClient, useCurrentUser } from "../session";
 
 export function AdminTabs() {
   const { pendingRegistrations } = useCurrentUser();
@@ -230,7 +230,13 @@ function UserDialog({
         <Field
           label="תפקיד"
           error={errors.role}
-          hint={role === "admin" ? "מאשר/ת בקשות בכל המחלקות ומנהל/ת משתמשים" : undefined}
+          hint={
+            role === "admin"
+              ? "מאשר/ת בקשות בכל המחלקות ומנהל/ת משתמשים"
+              : role === "supervisor"
+                ? "רואה את כל הבקשות, הסיבות והמשתמשים, בלי לאשר או לשנות"
+                : undefined
+          }
         >
           {(props) => (
             <select {...props} value={role} disabled={self} onChange={(e) => setRole(e.target.value as Role)}>
@@ -310,6 +316,7 @@ function UserDialog({
 }
 
 export function UsersPage() {
+  const canEdit = isAdmin(useCurrentUser());
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const q = useDeferredValue(search.trim());
@@ -326,21 +333,23 @@ export function UsersPage() {
     <>
       <PageTitle
         action={
-          <button
-            type="button"
-            className="button compact"
-            onClick={() => setEditing("new")}
-            disabled={!departments.data}
-          >
-            <PlusIcon size={18} />
-            משתמש חדש
-          </button>
+          canEdit && (
+            <button
+              type="button"
+              className="button compact"
+              onClick={() => setEditing("new")}
+              disabled={!departments.data}
+            >
+              <PlusIcon size={18} />
+              משתמש חדש
+            </button>
+          )
         }
       >
         משתמשים
       </PageTitle>
       <AdminTabs />
-      {noDepartments && <p className="notice">כדי שעובדים יוכלו להירשם למחלקה, יש ליצור אותה קודם במסך המחלקות.</p>}
+      {canEdit && noDepartments && <p className="notice">כדי שעובדים יוכלו להירשם למחלקה, יש ליצור אותה קודם במסך המחלקות.</p>}
       <Field label="חיפוש לפי שם או שם משתמש">
         {(props) => (
           <input
@@ -381,15 +390,17 @@ export function UsersPage() {
                   </Link>
                 )}
               </div>
-              <button
-                type="button"
-                className={`button compact ${u.awaitingApproval ? "" : "secondary"}`}
-                onClick={() => setEditing(u)}
-                disabled={!departments.data}
-                aria-label={`${u.awaitingApproval ? "אישור הרשמה" : "עריכה"}: ${u.name}`}
-              >
-                {u.awaitingApproval ? "לאישור" : "עריכה"}
-              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  className={`button compact ${u.awaitingApproval ? "" : "secondary"}`}
+                  onClick={() => setEditing(u)}
+                  disabled={!departments.data}
+                  aria-label={`${u.awaitingApproval ? "אישור הרשמה" : "עריכה"}: ${u.name}`}
+                >
+                  {u.awaitingApproval ? "לאישור" : "עריכה"}
+                </button>
+              )}
             </li>
           ))}
         </ul>
@@ -494,16 +505,19 @@ function DepartmentDialog({ department, onClose }: { department: AdminDepartment
 }
 
 export function DepartmentsPage() {
+  const canEdit = isAdmin(useCurrentUser());
   const departments = useDepartments();
   const [editing, setEditing] = useState<AdminDepartment | "new" | null>(null);
   return (
     <>
       <PageTitle
         action={
-          <button type="button" className="button compact" onClick={() => setEditing("new")}>
-            <PlusIcon size={18} />
-            מחלקה חדשה
-          </button>
+          canEdit && (
+            <button type="button" className="button compact" onClick={() => setEditing("new")}>
+              <PlusIcon size={18} />
+              מחלקה חדשה
+            </button>
+          )
         }
       >
         מחלקות
@@ -524,19 +538,21 @@ export function DepartmentsPage() {
                   {!d.active && " · לא פעילה"}
                 </span>
               </div>
-              <button
-                type="button"
-                className="button secondary compact"
-                onClick={() => setEditing(d)}
-                aria-label={`עריכה: ${d.name}`}
-              >
-                עריכה
-              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  className="button secondary compact"
+                  onClick={() => setEditing(d)}
+                  aria-label={`עריכה: ${d.name}`}
+                >
+                  עריכה
+                </button>
+              )}
             </li>
           ))}
         </ul>
       ) : (
-        <Empty>עוד אין מחלקות. כדאי להתחיל ביצירת מחלקה, ואז להוסיף אליה משתמשים.</Empty>
+        <Empty>עוד אין מחלקות.{canEdit && " כדאי להתחיל ביצירת מחלקה, ואז להוסיף אליה משתמשים."}</Empty>
       )}
       {editing && <DepartmentDialog department={editing === "new" ? null : editing} onClose={() => setEditing(null)} />}
     </>

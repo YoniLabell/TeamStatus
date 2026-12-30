@@ -256,6 +256,22 @@ test("כל המסכים: RTL, ללא גלילה אופקית ב-320px, נגיש�
   await check("/manage", "אין הרשאה");
   await check("/admin/users", "אין הרשאה");
   await signOut(page);
+
+  // מפקחת: רואה הכול, בלי אף כפתור שמשנה
+  await signIn(page, "maya");
+  await expect(page.getByRole("heading", { name: "שלום, מאיה פרץ" })).toBeVisible();
+  await check("/manage", "בקשות הצוות");
+  await page.locator(".request-card", { hasText: "נועה ישראלי" }).first().click();
+  await expect(page.getByRole("heading", { name: "היסטוריה" })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^(אישור|דחייה)$/ })).toHaveCount(0);
+  await check("/manage/requests", "היסטוריית בקשות");
+  await check("/admin/calendar", "לוח שנה");
+  await check("/admin/users", "משתמשים");
+  await expect(page.getByText("יוסי מזרחי")).toBeVisible();
+  await expect(page.getByRole("button", { name: /עריכה|לאישור|משתמש חדש/ })).toHaveCount(0);
+  await check("/admin/departments", "מחלקות");
+  await expect(page.getByRole("button", { name: /עריכה|מחלקה חדשה/ })).toHaveCount(0);
+  await signOut(page);
   await signIn(page, "dana");
   await expect(page.getByRole("heading", { name: "ניהול בקשות" })).toBeVisible();
 

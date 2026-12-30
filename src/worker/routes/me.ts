@@ -1,12 +1,11 @@
 import { count, eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import type { Me } from "../../shared/api-types";
-import { toRole } from "../../shared/constants";
 import { todayInIsrael } from "../../shared/dates";
 import { emailToUsername } from "../../shared/username";
 import { department, departmentMember, user as userTable } from "../db/schema";
 import type { AppEnv } from "../env";
-import { isAwaitingApproval } from "../lib/access";
+import { isAwaitingApproval, toRole } from "../lib/access";
 
 export const meRoutes = new Hono<AppEnv>().get("/", async (c) => {
   const { db, user } = c.var;
@@ -29,7 +28,7 @@ export const meRoutes = new Hono<AppEnv>().get("/", async (c) => {
     id: user.id,
     name: user.name,
     username: emailToUsername(user.email),
-    role: toRole(user.role),
+    role: toRole(user),
     mustChangePassword: user.mustChangePassword,
     department: own ? { id: own.id, name: own.name } : null,
     pendingRegistrations: awaiting[0]?.value ?? 0,

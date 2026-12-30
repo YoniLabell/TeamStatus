@@ -16,7 +16,7 @@ import {
   SubmitButton,
   useToast,
 } from "../components";
-import { isAdmin, queryClient, useCurrentUser } from "../session";
+import { canViewAll, submitsRequests, queryClient, useCurrentUser } from "../session";
 
 const ACTIONS: Record<HistoryAction, string> = {
   created: "הבקשה הוגשה",
@@ -192,7 +192,7 @@ export function RequestDetailPage() {
   });
   const r = query.data;
   const own = r?.requester.id === me.id;
-  const back = isAdmin(me) ? "/manage/requests" : "/requests";
+  const back = canViewAll(me) && !(own && submitsRequests(me)) ? "/manage/requests" : "/requests";
   if (query.isPending) return <Loading />;
   if (!r)
     return (

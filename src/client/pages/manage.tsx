@@ -6,6 +6,7 @@ import { formatDate } from "../../shared/dates";
 import { api } from "../api";
 import { Empty, Field, LoadError, Loading, PageTitle, RequestCard, StatusBadge } from "../components";
 import { ForwardIcon, RefreshIcon } from "../icons";
+import { isAdmin, useCurrentUser } from "../session";
 import { YearSummaryCard } from "./history";
 import { FilteredRequests } from "./requests";
 
@@ -13,7 +14,7 @@ function ManageTabs() {
   return (
     <nav className="tabs" aria-label="מסכי ניהול">
       <NavLink to="/manage" end>
-        לטיפול
+        {isAdmin(useCurrentUser()) ? "לטיפול" : "ממתינות"}
       </NavLink>
       <NavLink to="/manage/requests">היסטוריה</NavLink>
       <NavLink to="/manage/members">אנשי הצוות</NavLink>
@@ -49,6 +50,7 @@ function TodayGroup({ data, status }: { data: ManagerDashboard; status: "approve
 }
 
 export function DashboardPage() {
+  const me = useCurrentUser();
   const query = useQuery({
     queryKey: ["dashboard"],
     queryFn: () => api<ManagerDashboard>("/manager/dashboard"),
@@ -69,9 +71,10 @@ export function DashboardPage() {
           </button>
         }
       >
-        ניהול בקשות
+        {isAdmin(me) ? "ניהול בקשות" : "בקשות הצוות"}
       </PageTitle>
       <ManageTabs />
+      {!isAdmin(me) && <p className="muted">צפייה בלבד. את הבקשות מאשר מנהל מערכת.</p>}
       {query.isPending ? (
         <Loading />
       ) : !data ? (
@@ -80,7 +83,7 @@ export function DashboardPage() {
         <>
           {query.isError && <LoadError error={query.error} />}
           <section>
-            <h2>ממתינות להחלטה שלך ({data.pendingTotal})</h2>
+            <h2>{isAdmin(me) ? "ממתינות להחלטה שלך" : "ממתינות להחלטה"} ({data.pendingTotal})</h2>
             {data.pending.length ? (
               <ul className="stack">
                 {data.pending.map((r) => (

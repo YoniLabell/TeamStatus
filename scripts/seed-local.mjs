@@ -23,6 +23,7 @@ const day = (offset) =>
 const departments = { support: randomUUID(), field: randomUUID() };
 const users = {
   admin: { name: "אדמין לדוגמה", role: "admin" },
+  maya: { name: "מאיה פרץ", role: "manager", mark: "supervisor", member: "field" },
   gil: { name: "גיל מזרחי", role: "employee", member: "support" },
   dana: { name: "דנה כהן", role: "admin" },
   amir: { name: "אמיר לוי", role: "admin" },
@@ -37,8 +38,8 @@ const sql = [
 for (const [key, u] of Object.entries(users)) {
   u.id = randomUUID();
   sql.push(
-    `INSERT INTO user (id, name, email, email_verified, created_at, updated_at, role, banned, must_change_password)
-      VALUES (${quote(u.id)}, ${quote(u.name)}, ${quote(usernameToEmail(key))}, 0, ${now}, ${now}, '${u.role}', 0, 0);`,
+    `INSERT INTO user (id, name, email, email_verified, created_at, updated_at, role, banned, ban_reason, must_change_password)
+      VALUES (${quote(u.id)}, ${quote(u.name)}, ${quote(usernameToEmail(key))}, 0, ${now}, ${now}, '${u.role}', 0, ${quote(u.mark ?? null)}, 0);`,
     `INSERT INTO account (id, account_id, provider_id, user_id, password, created_at, updated_at)
       VALUES ('${randomUUID()}', '${u.id}', 'credential', '${u.id}', ${quote(hash)}, ${now}, ${now});`,
   );
@@ -77,4 +78,5 @@ console.log(`
   admin   מנהל מערכת
   dana    מנהלת מערכת
   amir    מנהל מערכת
+  maya    מפקחת, ממחלקת שטח
   noa, yossi, rana, gil   עובדים`);

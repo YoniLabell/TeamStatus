@@ -1,3 +1,4 @@
+import { fromRole } from "../../src/worker/lib/access";
 import { env, exports } from "cloudflare:workers";
 import { hashPassword } from "better-auth/crypto";
 import type { RequestDetail } from "../../src/shared/api-types";
@@ -30,11 +31,12 @@ export async function makeUser(
   const id = crypto.randomUUID();
   const email = `${id}@example.test`;
   const now = Date.now();
+  const stored = role === "manager" ? { role, banReason: null } : fromRole(role);
   const statements = [
     env.DB.prepare(
-      `insert into user (id, name, email, email_verified, created_at, updated_at, role, banned, must_change_password)
-       values (?, ?, ?, 0, ?, ?, ?, 0, ?)`,
-    ).bind(id, name, email, now, now, role, opts.mustChange ? 1 : 0),
+      `insert into user (id, name, email, email_verified, created_at, updated_at, role, banned, ban_reason, must_change_password)
+       values (?, ?, ?, 0, ?, ?, ?, 0, ?, ?)`,
+    ).bind(id, name, email, now, now, stored.role, stored.banReason, opts.mustChange ? 1 : 0),
     env.DB.prepare(
       `insert into account (id, account_id, provider_id, user_id, password, created_at, updated_at)
        values (?, ?, 'credential', ?, ?, ?, ?)`,

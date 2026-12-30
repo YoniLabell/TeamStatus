@@ -52,6 +52,10 @@ export function useCurrentUser(): Me {
 }
 
 export const isAdmin = (me: Me) => me.role === "admin";
+/** רואה את כל הבקשות והמשתמשים: מנהל מערכת, או מפקח בקריאה בלבד */
+export const canViewAll = (me: Me) => me.role !== "employee";
+/** מנהל מערכת אינו מגיש בקשות. מפקח מגיש אם הוא משויך למחלקה. */
+export const submitsRequests = (me: Me) => me.role === "employee" || (me.role === "supervisor" && me.department !== null);
 
 /** מאפשר חזרה רק לנתיב פנימי באתר */
 export function safeNext(value: string | null): string {

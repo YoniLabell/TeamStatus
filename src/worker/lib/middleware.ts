@@ -1,6 +1,7 @@
 import { createMiddleware } from "hono/factory";
-import { toRole, type Role } from "../../shared/constants";
+import type { Role } from "../../shared/constants";
 import type { AppEnv } from "../env";
+import { toRole } from "./access";
 import { AppError, forbidden } from "./errors";
 
 const UNSAFE = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -50,6 +51,12 @@ export const requirePasswordChanged = createMiddleware<AppEnv>(async (c, next) =
 
 export const requireRole = (...roles: Role[]) =>
   createMiddleware<AppEnv>(async (c, next) => {
-    if (!roles.includes(toRole(c.var.user.role))) throw forbidden();
+    if (!roles.includes(toRole(c.var.user))) throw forbidden();
     await next();
   });
+
+/** קריאה בלבד למפקח. חל על כל נתיב שמשנה משהו, גם כזה שיתווסף בעתיד. */
+export const adminWrites = createMiddleware<AppEnv>(async (c, next) => {
+  if (c.req.method !== "GET" && toRole(c.var.user) !== "admin") throw forbidden();
+  await next();
+});

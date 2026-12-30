@@ -2,10 +2,10 @@ import { eq, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import { z } from "zod";
 import type { PushConfig } from "../../shared/api-types";
-import { toRole } from "../../shared/constants";
 import { pushSubscription } from "../db/schema";
 import { writeBatch } from "../db/client";
 import type { AppEnv } from "../env";
+import { toRole } from "../lib/access";
 import { AppError, parse } from "../lib/errors";
 import { isPushEndpoint, sendPush, vapidKeys } from "../lib/push";
 
@@ -29,7 +29,7 @@ export const pushRoutes = new Hono<AppEnv>()
     }
     return c.json({
       publicKey: missing.length ? null : publicKey,
-      missing: toRole(c.var.user.role) === "admin" ? missing : [],
+      missing: toRole(c.var.user) === "admin" ? missing : [],
     } satisfies PushConfig);
   })
   .put("/", async (c) => {
