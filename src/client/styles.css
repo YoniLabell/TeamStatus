@@ -727,6 +727,23 @@ input::-webkit-date-and-time-value {
 input[dir="ltr"] {
   text-align: left;
 }
+.password-input {
+  position: relative;
+}
+.password-input input {
+  padding-right: 48px;
+}
+/* הסיסמה נכתבת משמאל לימין, ולכן העין תמיד בקצה הימני */
+.password-input .icon-button {
+  position: absolute;
+  top: 50%;
+  right: 2px;
+  transform: translateY(-50%);
+}
+/* ל-Edge יש כפתור עין משלו */
+.password-input input::-ms-reveal {
+  display: none;
+}
 textarea {
   resize: vertical;
 }

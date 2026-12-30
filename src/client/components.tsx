@@ -14,7 +14,7 @@ import { STATUS_LABELS, TYPE_LABELS, type RequestStatus } from "../shared/consta
 import { formatDateRange } from "../shared/dates";
 import { describeTimes } from "../shared/request-rules";
 import { errorMessage } from "./api";
-import { BackIcon, BanIcon, CheckIcon, ClockIcon, CrossIcon, ForwardIcon, RefreshIcon } from "./icons";
+import { BackIcon, BanIcon, CheckIcon, ClockIcon, CrossIcon, ForwardIcon, RefreshIcon, EyeIcon, EyeOffIcon } from "./icons";
 
 /** כותרת המסך: מעדכנת את כותרת הדפדפן, ומעבירה אליה פוקוס במעבר בין מסכים */
 export function PageTitle({ children, back, action }: { children: string; back?: string; action?: ReactNode }) {
@@ -140,6 +140,24 @@ export function Field({ label, error, hint, children }: FieldProps) {
           {error ?? hint}
         </span>
       )}
+    </div>
+  );
+}
+
+/** שדה סיסמה עם כפתור עין. מוסתר כברירת מחדל. */
+export function PasswordInput(props: Omit<React.InputHTMLAttributes<HTMLInputElement>, "type" | "dir">) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className="password-input">
+      <input {...props} type={visible ? "text" : "password"} dir="ltr" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+      <button
+        type="button"
+        className="icon-button"
+        aria-label={visible ? "הסתרת הסיסמה" : "הצגת הסיסמה"}
+        onClick={() => setVisible(!visible)}
+      >
+        {visible ? <EyeOffIcon /> : <EyeIcon />}
+      </button>
     </div>
   );
 }

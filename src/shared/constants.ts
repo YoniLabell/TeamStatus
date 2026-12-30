@@ -35,7 +35,7 @@ export const LIMITS = {
   reasonMax: 300,
   noteMax: 500,
   nameMax: 80,
-  passwordMin: 10,
+  passwordMin: 4,
   passwordMax: 128,
   /** כמה ימים אחורה אפשר לדווח בדיעבד על איחור, היעדרות או מחלה */
   daysBack: 30,

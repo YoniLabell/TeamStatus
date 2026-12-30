@@ -99,7 +99,7 @@ describe("סיסמאות", () => {
     const change = (currentPassword: string, newPassword: string) =>
       client.call("POST", "/auth/change-password", { currentPassword, newPassword });
     expect((await change(temp, temp)).body.error.code).toBe("PASSWORD_UNCHANGED");
-    expect((await change(temp, "short")).body.error.code).toBe("PASSWORD_TOO_SHORT");
+    expect((await change(temp, "abc")).body.error.code).toBe("PASSWORD_TOO_SHORT");
     expect((await change("wrong-current", "A-long-new-password")).body.error.code).toBe("INVALID_PASSWORD");
     expect((await client.call("GET", "/me")).body.mustChangePassword).toBe(true);
 

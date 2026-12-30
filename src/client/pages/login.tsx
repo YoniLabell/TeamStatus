@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router";
 import { LIMITS } from "../../shared/constants";
 import { api, fieldErrors } from "../api";
-import { Field, FormError, Loading, PageTitle, SubmitButton, useFocusFirstError, useToast } from "../components";
+import { Field, FormError, Loading, PageTitle, PasswordInput, SubmitButton, useFocusFirstError, useToast } from "../components";
 import { forgetPush, syncPush } from "../push";
 import { clearSession, queryClient, safeNext, useMe } from "../session";
 
@@ -48,10 +48,8 @@ export function LoginPage() {
         </Field>
         <Field label="סיסמה">
           {(props) => (
-            <input
+            <PasswordInput
               {...props}
-              type="password"
-              dir="ltr"
               autoComplete="current-password"
               required
               value={password}
@@ -125,10 +123,8 @@ export function ChangePasswordPage({ forced = false }: { forced?: boolean }) {
       >
         <Field label={forced ? "הסיסמה הזמנית" : "הסיסמה הנוכחית"} error={errors.currentPassword}>
           {(props) => (
-            <input
+            <PasswordInput
               {...props}
-              type="password"
-              dir="ltr"
               autoComplete="current-password"
               maxLength={LIMITS.passwordMax}
               value={current}
@@ -138,10 +134,8 @@ export function ChangePasswordPage({ forced = false }: { forced?: boolean }) {
         </Field>
         <Field label="סיסמה חדשה" error={errors.newPassword} hint={`לפחות ${LIMITS.passwordMin} תווים`}>
           {(props) => (
-            <input
+            <PasswordInput
               {...props}
-              type="password"
-              dir="ltr"
               autoComplete="new-password"
               maxLength={LIMITS.passwordMax}
               value={next}
@@ -151,10 +145,8 @@ export function ChangePasswordPage({ forced = false }: { forced?: boolean }) {
         </Field>
         <Field label="הסיסמה החדשה שוב" error={errors.repeat}>
           {(props) => (
-            <input
+            <PasswordInput
               {...props}
-              type="password"
-              dir="ltr"
               autoComplete="new-password"
               maxLength={LIMITS.passwordMax}
               value={repeat}

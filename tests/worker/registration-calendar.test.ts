@@ -100,7 +100,8 @@ describe("הרשמה עצמית", () => {
     const field = async (o: object) => Object.keys((await register(form(o))).body.error.fields);
     expect(await field({ username: existing.email })).toEqual(["username"]);
     expect(await field({ username: "רווח כאן" })).toEqual(["username"]);
-    expect(await field({ password: "short" })).toEqual(["password"]);
+    expect(await field({ password: "abc" })).toEqual(["password"]);
+    expect((await register(form({ password: "1234" }))).status).toBe(201);
     expect(await field({ departmentId: null })).toEqual(["departmentId"]);
     expect(await field({ departmentId: "nope" })).toEqual(["departmentId"]);
     const body = form();

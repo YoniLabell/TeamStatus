@@ -4,7 +4,7 @@ import { Link, Navigate } from "react-router";
 import { LIMITS } from "../../shared/constants";
 import { isValidUsername, USERNAME, USERNAME_HINT, usernameError } from "../../shared/username";
 import { api, fieldErrors } from "../api";
-import { Field, FormError, LoadError, Loading, PageTitle, SubmitButton, useFocusFirstError } from "../components";
+import { Field, FormError, LoadError, Loading, PageTitle, PasswordInput, SubmitButton, useFocusFirstError } from "../components";
 import { useMe } from "../session";
 
 export function RegisterPage() {
@@ -109,10 +109,8 @@ export function RegisterPage() {
         )}
         <Field label="סיסמה" error={errors.password} hint={`לפחות ${LIMITS.passwordMin} תווים`}>
           {(props) => (
-            <input
+            <PasswordInput
               {...props}
-              type="password"
-              dir="ltr"
               autoComplete="new-password"
               maxLength={LIMITS.passwordMax}
               value={password}
@@ -122,10 +120,8 @@ export function RegisterPage() {
         </Field>
         <Field label="הסיסמה שוב" error={errors.repeat}>
           {(props) => (
-            <input
+            <PasswordInput
               {...props}
-              type="password"
-              dir="ltr"
               autoComplete="new-password"
               maxLength={LIMITS.passwordMax}
               value={repeat}

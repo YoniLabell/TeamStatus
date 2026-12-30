@@ -160,6 +160,15 @@ test("הרשמה עצמית: המתנה, אישור אדמין וכניסה", as
   await page.getByLabel("מחלקה").selectOption({ label: "שטח" });
   await page.getByLabel("סיסמה", { exact: true }).fill("my-own-password-1");
   await page.getByLabel("הסיסמה שוב").fill("my-own-password-1");
+  // העין חושפת רק את השדה שלה, ואינה שולחת את הטופס
+  const field = page.getByLabel("סיסמה", { exact: true });
+  await expect(field).toHaveAttribute("type", "password");
+  await page.getByRole("button", { name: "הצגת הסיסמה" }).first().click();
+  await expect(field).toHaveAttribute("type", "text");
+  await expect(field).toHaveValue("my-own-password-1");
+  await expect(page.getByLabel("הסיסמה שוב")).toHaveAttribute("type", "password");
+  await page.getByRole("button", { name: "הסתרת הסיסמה" }).click();
+  await expect(field).toHaveAttribute("type", "password");
   await page.getByRole("button", { name: "שליחת ההרשמה" }).click();
   await expect(page.getByRole("heading", { name: "ההרשמה נשלחה" })).toBeVisible();
   await page.getByRole("link", { name: "למסך הכניסה" }).click();

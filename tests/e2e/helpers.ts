@@ -6,7 +6,7 @@ export const inDays = (n: number) => addDays(todayInIsrael(), n);
 
 export async function signIn(page: Page, user: string, password = PASSWORD) {
   await page.getByLabel("שם משתמש").fill(user);
-  await page.getByLabel("סיסמה").fill(password);
+  await page.getByLabel("סיסמה", { exact: true }).fill(password);
   await page.getByRole("button", { name: "כניסה" }).click();
 }
 
